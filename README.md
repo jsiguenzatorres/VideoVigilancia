@@ -65,6 +65,37 @@ frontend/              # dashboard web (scaffold)
 docs/                  # arquitectura, contrato MQTT, decisiones técnicas, investigación original
 ```
 
+## Trabajar desde varias máquinas (casa / oficina)
+
+El repo vive en GitHub (`https://github.com/jsiguenzatorres/VideoVigilancia`), así que puedes clonarlo y trabajar con Claude Code desde más de una PC. El flujo básico:
+
+**Primera vez en una PC nueva:**
+```powershell
+git clone https://github.com/jsiguenzatorres/VideoVigilancia.git
+cd VideoVigilancia
+git config user.name "jsiguenzatorres"
+git config user.email "jsiguenzatorres@gmail.com"
+```
+
+**Cada sesión de trabajo, en cualquiera de las PCs:**
+```powershell
+git pull        # antes de empezar, traer lo último
+# ... trabajas ...
+git add -A
+git commit -m "..."
+git push        # al terminar, subir lo que hiciste
+```
+
+Regla simple para evitar conflictos: **nunca dejes cambios sin subir en una PC antes de ponerte a trabajar en la otra** — `pull` siempre al empezar, `push` siempre al terminar.
+
+### Qué NO viaja con el repo (hay que replicarlo a mano en cada PC)
+
+- **`.env` con secretos reales** — está en `.gitignore` a propósito. Cópialo tú mismo entre máquinas (gestor de contraseñas o USB, nunca por git ni por chat).
+- **`services/gdrive-backup/secrets/gdrive-service-account.json`** y el modelo `services/weapon-detector/models/weapons-yolov8.onnx` — mismos motivos, también gitignoreados.
+- **Skills de `obra/superpowers` instaladas a nivel de proyecto** (`.agents/skills`, `.claude/skills`) — si quieres el mismo comportamiento en la otra PC, vuelve a correr ahí el mismo `npx skills add obra/superpowers -s ...` que usamos aquí. Las skills globales (`-g`) son por máquina, se instalan aparte en cada una.
+- **Datos de Docker en ejecución** (Postgres, grabaciones de Frigate) — viven en la máquina donde realmente corra el stack en producción (idealmente un dispositivo dedicado en el sitio de la cámara, no tu PC de casa u oficina). Estas dos PCs son para editar código, no para alojar el sistema en vivo.
+- **La memoria de Claude Code** — es por perfil de máquina; en la otra PC, Claude no recuerda esta conversación, pero sí lee el código actualizado en cuanto haces `git pull`.
+
 ## Próximos pasos recomendados (no incluidos en este scaffold)
 
 1. Conectar cámaras reales y ajustar zonas/máscaras de movimiento en `config.yml` según cada escena.
