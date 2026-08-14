@@ -1,0 +1,15 @@
+# Overlay para acelerar Frigate con Google Coral USB o PCIe.
+# Nota: Frigate ya no recomienda Coral para instalaciones nuevas (no acelera LPR,
+# reconocimiento facial ni GenAI, solo la detección básica de objetos).
+# Ver docs/decisiones-tecnicas.md.
+#
+# Uso:
+#   docker compose -f docker-compose.yml -f docker-compose.accel.coral.yml up -d
+
+services:
+  frigate:
+    image: ghcr.io/blakeblackshear/frigate:0.17.2
+    devices:
+      - /dev/bus/usb:/dev/bus/usb    # Coral USB
+      # - /dev/apex_0:/dev/apex_0    # descomentar si es Coral PCIe
+    privileged: true                  # necesario para que el Coral USB se re-enumere tras reset

@@ -1,0 +1,176 @@
+name: vigilancia
+
+networks:
+  vigilancia_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  ollama_data:
+  frigate_media:
+  mosquitto_data:
+  mosquitto_log:
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks: [vigilancia_net]
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vigilancia}
+      POSTGRES_USER: ${POSTGRES_USER:-vigilancia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    networks: [vigilancia_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vigilancia}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    networks: [vigilancia_net]
+
+  frigate:
+    image: ghcr.io/blakeblackshear/frigate:0.17.2
+    container_name: frigate
+    restart: unless-stopped
+    shm_size: "256mb"
+    volumes:
+      - ./frigate/config/config.${FRIGATE_CONFIG_VARIANT:-cpu}.yml:/config/config.yml
+      - frigate_media:/media/frigate
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8971:8971"    # UI/API autenticada
+      - "8554:8554"    # RTSP restream (go2rtc) - lo consume weapon-detector
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    environment:
+      FRIGATE_RTSP_PASSWORD: ${FRIGATE_RTSP_PASSWORD}
+    depends_on:
+      - mosquitto
+    networks: [vigilancia_net]
+
+  alert-orchestrator:
+    build:
+      context: ./services
+      dockerfile: alert-orchestrator/Dockerfile
+    container_name: alert-orchestrator
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./services/alert-orchestrator/app/rules/rules.yml:/app/rules/rules.yml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    networks: [vigilancia_net]
+
+  weapon-detector:
+    build:
+      context: ./services
+      dockerfile: weapon-detector/Dockerfile
+    container_name: weapon-detector
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - frigate_media:/media/frigate
+      - ./services/weapon-detector/models:/app/models:ro
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  gdrive-backup:
+    build:
+      context: ./services
+      dockerfile: gdrive-backup/Dockerfile
+    container_name: gdrive-backup
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - frigate_media:/media/frigate:ro
+      - ./services/gdrive-backup/secrets:/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    networks: [vigilancia_net]
+
+  gdrive-continuous-sync:
+    build: ./services/gdrive-continuous-sync
+    container_name: gdrive-continuous-sync
+    restart: unless-stopped
+    environment:
+      RCLONE_CONFIG_GDRIVE_TYPE: drive
+      RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE: /secrets/gdrive-service-account.json
+      RCLONE_CONFIG_GDRIVE_SCOPE: drive
+      GDRIVE_ROOT_FOLDER_NAME: ${GDRIVE_ROOT_FOLDER_NAME:-Videovigilancia}
+      GDRIVE_SYNC_INTERVAL_SECONDS: ${GDRIVE_SYNC_INTERVAL_SECONDS:-900}
+    volumes:
+      - frigate_media:/media/frigate:ro
+      - ./services/gdrive-backup/secrets:/secrets:ro
+    depends_on:
+      - frigate
+    networks: [vigilancia_net]
+
+  audio-risk:
+    build:
+      context: ./services
+      dockerfile: audio-risk/Dockerfile
+    container_name: audio-risk
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  api-backend:
+    build:
+      context: ./services
+      dockerfile: api-backend/Dockerfile
+    container_name: api-backend
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    networks: [vigilancia_net]
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-backend
+    networks: [vigilancia_net]

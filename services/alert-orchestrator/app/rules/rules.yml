@@ -1,0 +1,68 @@
+# Reglas de negocio evaluadas en orden. La primera que matchea gana
+# (salvo que se indique lo contrario). "cooldown_seconds" evita alertas
+# repetidas para la misma (cámara, regla) dentro de esa ventana.
+#
+# Condiciones soportadas en "when" (todas deben cumplirse - AND implícito):
+#   source: frigate_review | frigate_event | weapon_detector | audio_risk
+#   event_type: person | car | plate | face | weapon | scream | gunshot | ...
+#   threat_level_gte: 1 | 2          (solo aplica a source: frigate_review)
+#   watchlist_match: true            (requiere lookup en Postgres, ver watchlist.py)
+#   min_confidence: 0.0-1.0
+
+rules:
+  - name: weapon_detected
+    when:
+      source: weapon_detector
+    severity: critical
+    description: "Arma detectada"
+    cooldown_seconds: 30
+
+  - name: critical_threat_genai
+    when:
+      source: frigate_review
+      threat_level_gte: 2
+    severity: critical
+    description: "Frigate GenAI clasificó la actividad como amenaza crítica"
+    cooldown_seconds: 60
+
+  - name: suspicious_activity_genai
+    when:
+      source: frigate_review
+      threat_level_gte: 1
+    severity: medium
+    description: "Frigate GenAI clasificó la actividad como sospechosa"
+    cooldown_seconds: 120
+
+  - name: plate_watchlist_match
+    when:
+      source: frigate_event
+      event_type: plate
+      watchlist_match: true
+    severity: high
+    description: "Placa en lista de vigilancia detectada"
+    cooldown_seconds: 300
+
+  - name: face_blacklist_match
+    when:
+      source: frigate_event
+      event_type: face
+      watchlist_match: true
+    severity: high
+    description: "Persona en lista negra reconocida"
+    cooldown_seconds: 300
+
+  - name: audio_risk_high
+    when:
+      source: audio_risk
+      min_risk_score: 0.7
+    severity: high
+    description: "Audio de riesgo detectado (palabras clave o sonido de alarma/disparo)"
+    cooldown_seconds: 60
+
+  - name: audio_risk_medium
+    when:
+      source: audio_risk
+      min_risk_score: 0.4
+    severity: medium
+    description: "Posible audio de riesgo detectado"
+    cooldown_seconds: 120

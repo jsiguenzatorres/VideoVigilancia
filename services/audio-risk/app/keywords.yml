@@ -1,0 +1,48 @@
+# Palabras/frases de riesgo en español para keyword-matching sobre la
+# transcripción de eventos "speech" de Frigate. Ajusta libremente según tu
+# contexto (negocio/casa, región). "weight" es el aporte al risk_score final
+# (se suman los matches, se acota a 1.0).
+
+keywords:
+  - word: "auxilio"
+    weight: 0.6
+  - word: "ayuda"
+    weight: 0.3
+  - word: "socorro"
+    weight: 0.6
+  - word: "me van a matar"
+    weight: 0.9
+  - word: "me está matando"
+    weight: 0.9
+  - word: "tiene un arma"
+    weight: 0.85
+  - word: "tiene una pistola"
+    weight: 0.85
+  - word: "tiene un cuchillo"
+    weight: 0.8
+  - word: "está armado"
+    weight: 0.8
+  - word: "no dispares"
+    weight: 0.9
+  - word: "suelta el arma"
+    weight: 0.85
+  - word: "suelta el cuchillo"
+    weight: 0.8
+  - word: "llama a la policia"
+    weight: 0.5
+  - word: "llamen a la policia"
+    weight: 0.5
+  - word: "atraco"
+    weight: 0.7
+  - word: "asalto"
+    weight: 0.7
+  - word: "me estan robando"
+    weight: 0.8
+  - word: "ladron"
+    weight: 0.4
+  - word: "secuestro"
+    weight: 0.9
+  - word: "sueltame"
+    weight: 0.4
+  - word: "dejame ir"
+    weight: 0.4

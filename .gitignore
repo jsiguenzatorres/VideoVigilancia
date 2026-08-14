@@ -1,0 +1,31 @@
+# Entorno y secretos
+.env
+services/gdrive-backup/secrets/*.json
+frigate/config/*.local.yml
+
+# Datos en runtime (no versionar)
+services/weapon-detector/models/*.onnx
+frontend/node_modules/
+frontend/dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.ruff_cache/
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Configuración local de Claude Code / skills (herramienta del agente, no
+# parte de la aplicación — no se comparte entre máquinas ni colaboradores)
+.claude/
+.agents/
+skills-lock.json
+
+# Residuos de investigación de agentes (scripts temporales que no forman
+# parte de la app)
+_graft_parse.js

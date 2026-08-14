@@ -1,0 +1,240 @@
+# ============================================================================
+# Config de Frigate — variante TensorRT (GPU NVIDIA)
+# Requiere el overlay docker-compose.accel.tensorrt.yml (imagen -tensorrt +
+# nvidia-container-toolkit instalado en el host, driver >= 545).
+# Es la opción más rápida: deja margen para correr además weapon-detector y
+# GenAI local (Ollama) con buen rendimiento.
+#
+# Referencia oficial completa: https://docs.frigate.video/configuration/reference/
+# ============================================================================
+
+mqtt:
+  enabled: true
+  host: mosquitto
+  port: 1883
+  topic_prefix: frigate
+
+# ---------------------------------------------------------------------------
+# Detector de objetos: GPU NVIDIA. Desde Frigate 0.16 el detector tensorrt
+# se unificó bajo type: onnx (auto-detecta la GPU al usar la imagen -tensorrt).
+# ---------------------------------------------------------------------------
+detectors:
+  onnx:
+    type: onnx
+
+model:
+  width: 320
+  height: 320
+
+# ---------------------------------------------------------------------------
+# Cámaras — EDITA esto con tus cámaras reales antes de arrancar.
+# Ejemplo con una cámara RTSP genérica (WiFi u ONVIF). Frigate desaconseja
+# WiFi para producción por fiabilidad del stream, pero es funcional.
+# ---------------------------------------------------------------------------
+cameras:
+  entrada_principal:
+    ffmpeg:
+      inputs:
+        - path: rtsp://usuario:{FRIGATE_RTSP_PASSWORD}@192.168.1.50:554/stream1
+          roles:
+            - detect
+        - path: rtsp://usuario:{FRIGATE_RTSP_PASSWORD}@192.168.1.50:554/stream1
+          roles:
+            - record
+            - audio
+    detect:
+      enabled: true
+      width: 1280
+      height: 720
+      fps: 5
+    objects:
+      track:
+        - person
+        - car
+        - motorcycle
+      filters:
+        person:
+          min_area: 5000
+          min_score: 0.5
+          threshold: 0.7
+        car:
+          min_area: 8000
+          min_score: 0.5
+          threshold: 0.7
+    zones:
+      zona_acceso:
+        coordinates: 0.0,1.0,0.5,0.6,1.0,1.0
+        objects:
+          - person
+        filters:
+          person:
+            min_area: 5000
+            threshold: 0.7
+    record:
+      enabled: true
+    audio_transcription:
+      enabled: true
+    lpr: {}          # hereda la config global de abajo
+    face_recognition: {}   # hereda la config global de abajo
+
+# ---------------------------------------------------------------------------
+# go2rtc: restream RTSP/WebRTC de baja latencia. weapon-detector consume
+# rtsp://frigate:8554/<camera> — no toques el puerto 8554 sin actualizar
+# también services/weapon-detector/.env (FRIGATE_GO2RTC_BASE_URL).
+# ---------------------------------------------------------------------------
+go2rtc:
+  streams:
+    entrada_principal:
+      - rtsp://usuario:{FRIGATE_RTSP_PASSWORD}@192.168.1.50:554/stream1
+
+# ---------------------------------------------------------------------------
+# LPR (reconocimiento de placas) — nativo desde Frigate 0.16, gratuito.
+# Las placas detectadas se guardan en el SQLite interno de Frigate
+# (sub_label del evento) y se consultan vía GET /api/events.
+# ---------------------------------------------------------------------------
+lpr:
+  enabled: true
+  detection_threshold: 0.7
+  recognition_threshold: 0.9
+  min_area: 1000
+  model_size: small
+  match_distance: 1
+  enhancement: 0
+  known_plates: {}
+  # known_plates:
+  #   "Vehiculo del dueño": ["ABC1234", "ABC-1234"]
+
+# ---------------------------------------------------------------------------
+# Reconocimiento facial — nativo desde Frigate 0.16, gratuito.
+# IMPORTANTE: no combinar con Double Take/CompreFace (conflicto documentado
+# en sub_label). Ver docs/decisiones-tecnicas.md punto 2.
+# Requiere entrenar caras conocidas subiendo 5-20 fotos por persona desde la UI.
+# ---------------------------------------------------------------------------
+face_recognition:
+  enabled: true
+  detection_threshold: 0.7
+  recognition_threshold: 0.9
+  min_area: 500
+  model_size: small
+  unknown_score: 0.8
+  min_faces: 1
+
+# ---------------------------------------------------------------------------
+# Detección de eventos de audio (YAMNet, +500 clases). Se listan las
+# relevantes a seguridad. "speech" dispara el flujo de audio-risk
+# (transcripción bajo demanda + keyword-matching).
+# ---------------------------------------------------------------------------
+audio:
+  enabled: true
+  max_not_heard: 30
+  min_volume: 500
+  listen:
+    - scream
+    - yell
+    - gunshot
+    - explosion
+    - glass
+    - shatter
+    - breaking
+    - alarm
+    - fire_alarm
+    - smoke_detector
+    - car_alarm
+    - siren
+    - speech
+  filters:
+    speech:
+      threshold: 0.8
+
+# audio_transcription es solo speech-to-text bajo demanda (no automático).
+# audio-risk lo dispara vía API cuando llega un evento "speech".
+audio_transcription:
+  enabled: true
+  device: CPU
+  model_size: small
+  language: es
+
+# ---------------------------------------------------------------------------
+# Semantic search: búsqueda de eventos por lenguaje natural (100% local).
+# ---------------------------------------------------------------------------
+semantic_search:
+  enabled: true
+  model: jinav2      # multiidioma (89 idiomas), incluye español
+  model_size: small   # small = CPU. Cambiar a "large" si hay GPU.
+  reindex: false
+
+# ---------------------------------------------------------------------------
+# GenAI de review: clasifica automáticamente el nivel de amenaza (0/1/2)
+# de cada review item. Requiere Ollama corriendo (ver docker-compose.yml).
+# Es SOLO informativo — alert-orchestrator es quien decide qué notificar,
+# consumiendo frigate/reviews por MQTT.
+# ---------------------------------------------------------------------------
+genai:
+  enabled: true
+  provider: ollama
+  base_url: http://ollama:11434
+  model: llava:7b
+
+review:
+  genai:
+    enabled: true
+    alerts: true
+    detections: false
+    activity_context_prompt: |
+      Evalúa el nivel de amenaza de la actividad observada en estas imágenes
+      de una cámara de seguridad. Responde con un potential_threat_level:
+      0 = actividad normal
+      1 = actividad sospechosa
+      Indicadores de nivel 1 (SIEMPRE):
+      - Intentar abrir puertas/ventanas/manijas que no le corresponden
+      - Persona no identificada en áreas privadas entre 11pm y 5am
+      - Merodeo prolongado sin motivo aparente frente a la propiedad
+      2 = amenaza crítica
+      Indicadores de nivel 2 (SIEMPRE):
+      - Portando herramientas de forzamiento (palancas, cortapernos)
+      - Arma visible (pistola, cuchillo, bate usado de forma agresiva)
+      - Entrada forzada en curso
+      - Múltiples personas actuando de forma coordinada y sospechosa
+
+objects:
+  genai:
+    enabled: false   # opcional, más costoso (corre por objeto, no por review). Activar si se necesita detalle adicional.
+    prompt: >-
+      Analiza el {label} en estas imágenes de la cámara de seguridad {camera}.
+      Enfócate en las acciones, comportamiento y posible intención.
+
+# ---------------------------------------------------------------------------
+# Grabación: continuous.days > 0 graba TODO (no solo motion/alerts), a
+# petición explícita para respaldar el video completo a Google Drive vía
+# gdrive-continuous-sync (rclone, sincroniza /media/frigate/recordings cada
+# GDRIVE_SYNC_INTERVAL_SECONDS). La retención local aquí es solo un colchón
+# de seguridad antes de que rclone se lleve el material a Drive — con más
+# cámaras o FPS más alto, sube el tamaño de disco local o baja estos días.
+# /media/frigate/exports (usado por gdrive-backup para clips de alertas) NO
+# está sujeto a esta retención automática.
+# ---------------------------------------------------------------------------
+record:
+  enabled: true
+  continuous:
+    days: 3
+  motion:
+    days: 0
+  alerts:
+    retain:
+      days: 14
+      mode: motion
+  detections:
+    retain:
+      days: 7
+      mode: motion
+
+snapshots:
+  enabled: true
+  bounding_box: true
+  timestamp: false
+  crop: false
+  retain:
+    default: 10
+    objects:
+      person: 15
+      car: 10

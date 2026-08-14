@@ -1,0 +1,20 @@
+from __future__ import annotations
+
+from ..config import Settings
+from .base import Notifier
+from .email_smtp import EmailNotifier
+from .home_assistant import HomeAssistantNotifier
+from .telegram import TelegramNotifier
+from .webhook import WebhookNotifier
+
+
+def build_notifiers(settings: Settings) -> dict[str, Notifier]:
+    """Instancia todos los notificadores disponibles, indexados por nombre de canal
+    (el usado en rules.yml / SEVERITY_*_CHANNELS). Un canal sin credenciales
+    configuradas queda instanciado pero `send()` lo ignora con un warning."""
+    return {
+        "telegram": TelegramNotifier(settings),
+        "email": EmailNotifier(settings),
+        "webhook": WebhookNotifier(settings),
+        "home_assistant": HomeAssistantNotifier(settings),
+    }
