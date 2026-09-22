@@ -1,0 +1,7 @@
+opencv-python-headless==4.10.0.84
+onnxruntime==1.19.2
+numpy==2.1.2
+paho-mqtt==2.1.0
+pydantic==2.9.2
+pydantic-settings==2.6.1
+-e ../common

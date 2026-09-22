@@ -1,0 +1,11 @@
+# Solo Linux / Raspberry Pi: pasa el coordinador Zigbee USB al contenedor de Zigbee2MQTT.
+#   docker compose -f docker-compose.yml -f docker-compose.zigbee-usb.yml --profile zigbee up -d
+# Docker Desktop en Windows NO pasa dispositivos USB a los contenedores: allí usa un coordinador de red
+# (ZIGBEE_SERIAL_PORT=tcp://IP:6638) o corre Zigbee2MQTT en una Raspberry Pi aparte apuntando a este broker.
+# Usa la ruta estable /dev/serial/by-id/... (no /dev/ttyUSB0, que cambia al reconectar).
+services:
+  zigbee2mqtt:
+    devices:
+      - ${ZIGBEE_SERIAL_PORT}:${ZIGBEE_SERIAL_PORT}
+    volumes:
+      - /run/udev:/run/udev:ro  # lo recomienda la guía de Docker de Zigbee2MQTT para detectar el adaptador USB

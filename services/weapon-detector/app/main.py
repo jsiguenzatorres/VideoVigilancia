@@ -20,6 +20,37 @@ logger = setup_logging("weapon-detector")
 # este tiempo antes de volver a alertar para la misma cámara.
 PER_CAMERA_COOLDOWN_SECONDS = 15
 
+# Sin esto, snapshot_dir crece sin límite para siempre (nada más lo purga —
+# a diferencia de /media/frigate/recordings, que sí tiene retention.days en
+# la config de Frigate). Un disco lleno tumba silenciosamente la escritura
+# de nuevas detecciones.
+SNAPSHOT_CLEANUP_INTERVAL_SECONDS = 3600
+
+
+def cleanup_old_snapshots(snapshot_dir: Path, retention_days: int) -> None:
+    if retention_days <= 0:
+        return
+    cutoff = time.time() - retention_days * 86400
+    removed = 0
+    for path in snapshot_dir.glob("*.jpg"):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+                removed += 1
+        except OSError:
+            continue
+    if removed:
+        logger.info("Limpieza de snapshots: %d archivo(s) más viejos que %dd eliminados", removed, retention_days)
+
+
+def snapshot_cleanup_loop(snapshot_dir: Path, retention_days: int) -> None:
+    while True:
+        try:
+            cleanup_old_snapshots(snapshot_dir, retention_days)
+        except Exception:
+            logger.exception("Fallo en la limpieza periódica de snapshots")
+        time.sleep(SNAPSHOT_CLEANUP_INTERVAL_SECONDS)
+
 
 def camera_loop(camera: str, settings: Settings, detector: WeaponDetector, mqtt_client) -> None:
     rtsp_url = f"{settings.frigate_go2rtc_base_url}/{camera}"
@@ -73,8 +104,18 @@ def main() -> None:
         provider=settings.weapon_detector_provider,
         confidence_threshold=settings.weapon_detector_confidence_threshold,
         iou_threshold=settings.weapon_detector_iou_threshold,
+        model_format=settings.weapon_detector_model_format,
+        labels=settings.labels,
     )
     mqtt_client = build_mqtt_client(settings)
+
+    snapshot_dir = Path(settings.snapshot_dir)
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+    threading.Thread(
+        target=snapshot_cleanup_loop,
+        args=(snapshot_dir, settings.weapon_detector_snapshot_retention_days),
+        daemon=True,
+    ).start()
 
     threads = [
         threading.Thread(target=camera_loop, args=(camera, settings, detector, mqtt_client), daemon=True)

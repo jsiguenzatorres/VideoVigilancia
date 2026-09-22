@@ -26,10 +26,22 @@ class Settings(BaseSettings):
 
     home_assistant_url: str | None = None
     home_assistant_token: str | None = None
+    # Nombre del servicio de notify de Home Assistant a invocar, ej.
+    # "notify/notify" (default), "notify/mobile_app_mi_telefono", etc.
+    # Ver docs/home-assistant.md para cómo encontrar el tuyo.
+    home_assistant_notify_service: str = "notify/notify"
 
-    severity_critical_channels: str = "telegram,email,webhook"
-    severity_high_channels: str = "telegram,email"
-    severity_medium_channels: str = "telegram"
+    # Web Push (VAPID) — estándar abierto del navegador, sin servicio de
+    # terceros ni costo. Genera el par de claves con
+    # scripts/generate_vapid_keys.py. La privada NUNCA se expone vía API
+    # (solo la pública, que api-backend sirve en GET /api/push/vapid-public-key).
+    vapid_private_key: str | None = None
+    vapid_public_key: str | None = None
+    vapid_claim_email: str = "mailto:admin@tudominio.com"
+
+    severity_critical_channels: str = "telegram,email,webhook,webpush"
+    severity_high_channels: str = "telegram,email,webpush"
+    severity_medium_channels: str = "telegram,webpush"
     severity_low_channels: str = ""
 
     def channels_for(self, severity: str) -> list[str]:

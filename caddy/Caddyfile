@@ -1,0 +1,57 @@
+# Reverse proxy con TLS delante de frontend + api-backend + frigate.
+# Activar con el overlay docker-compose.proxy.yml — ver docs/seguridad.md.
+#
+# Por defecto usa `tls internal`: Caddy genera y gestiona su propia CA local
+# y sirve HTTPS válido según ESA CA (no según una CA pública). Funciona sin
+# dominio ni puerto 80/443 accesibles desde internet — ideal para exponer
+# esto solo dentro de tu red local/VPN. El navegador mostrará "certificado no
+# confiable" la primera vez hasta que instales la CA de Caddy (instrucciones
+# en docs/seguridad.md) o abras la excepción manualmente. "*.localhost"
+# resuelve a 127.0.0.1 en la mayoría de sistemas/navegadores sin tocar
+# /etc/hosts, así que frigate.localhost funciona igual que localhost.
+#
+# Para un dominio público real con HTTPS de Let's Encrypt (gratis,
+# automático): define PUBLIC_DOMAIN en tu .env con tu dominio real (Caddy
+# proxeará "$PUBLIC_DOMAIN" y "frigate.$PUBLIC_DOMAIN"), abre los puertos
+# 80/443 en tu router hacia esta máquina, y BORRA las dos líneas
+# "tls internal" de abajo (Caddy detecta que no es "localhost" y pide el
+# certificado solo).
+
+{
+	auto_https disable_redirects
+}
+
+{$PUBLIC_DOMAIN:localhost} {
+	tls internal
+
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000;"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# handle (no handle_path): preserva el prefijo /api/* tal cual, porque
+	# las rutas de api-backend ya están registradas con ese prefijo
+	# (ver services/api-backend/app/routers/*.py) — a diferencia de Frigate
+	# abajo, aquí NO hay que quitarlo.
+	handle /api/* {
+		reverse_proxy api-backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}
+
+# Frigate en su propio subdominio, proxeado en la raíz (sin prefijo) — su UI
+# es una SPA que genera rutas de assets/API absolutas desde "/", así que
+# proxearla bajo un sub-path (ej. /frigate/*) rompería esos assets salvo que
+# Frigate soporte explícitamente un base_path (no verificado en esta sesión
+# contra una instancia real). Un subdominio evita ese riesgo por completo.
+frigate.{$PUBLIC_DOMAIN:localhost} {
+	tls internal
+	reverse_proxy frigate:8971
+}

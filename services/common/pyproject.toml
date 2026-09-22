@@ -5,6 +5,7 @@ description = "Constantes de topics MQTT y schemas Pydantic compartidos por los 
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.6",
+    "tzdata",  # zoneinfo en Windows / imágenes sin base de zonas horarias
 ]
 
 [build-system]

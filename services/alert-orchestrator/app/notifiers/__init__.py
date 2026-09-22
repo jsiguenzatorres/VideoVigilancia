@@ -6,6 +6,7 @@ from .email_smtp import EmailNotifier
 from .home_assistant import HomeAssistantNotifier
 from .telegram import TelegramNotifier
 from .webhook import WebhookNotifier
+from .webpush import WebPushNotifier
 
 
 def build_notifiers(settings: Settings) -> dict[str, Notifier]:
@@ -17,4 +18,5 @@ def build_notifiers(settings: Settings) -> dict[str, Notifier]:
         "email": EmailNotifier(settings),
         "webhook": WebhookNotifier(settings),
         "home_assistant": HomeAssistantNotifier(settings),
+        "webpush": WebPushNotifier(settings),
     }

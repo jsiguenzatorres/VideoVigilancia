@@ -10,6 +10,9 @@ mqtt:
   host: mosquitto
   port: 1883
   topic_prefix: frigate
+  # Mosquitto exige autenticación — ver docs/seguridad.md.
+  user: "{FRIGATE_MQTT_USER}"
+  password: "{FRIGATE_MQTT_PASSWORD}"
 
 # ---------------------------------------------------------------------------
 # Detector de objetos: OpenVINO sobre iGPU Intel.
@@ -186,12 +189,14 @@ review:
       - Intentar abrir puertas/ventanas/manijas que no le corresponden
       - Persona no identificada en áreas privadas entre 11pm y 5am
       - Merodeo prolongado sin motivo aparente frente a la propiedad
+      - Discusión acalorada, empujones o gestos amenazantes entre personas
       2 = amenaza crítica
       Indicadores de nivel 2 (SIEMPRE):
       - Portando herramientas de forzamiento (palancas, cortapernos)
       - Arma visible (pistola, cuchillo, bate usado de forma agresiva)
       - Entrada forzada en curso
       - Múltiples personas actuando de forma coordinada y sospechosa
+      - Pelea física en curso (golpes, forcejeo, alguien derribado o rodeado por un grupo)
 
 objects:
   genai:

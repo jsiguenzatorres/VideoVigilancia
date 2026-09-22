@@ -1,0 +1,58 @@
+# Overlay opcional: reverse proxy Caddy con TLS delante de frontend +
+# api-backend + frigate, y deja de exponer sus puertos directamente al host
+# (Caddy es la única puerta de entrada externa). Ver docs/seguridad.md.
+#
+# Uso:
+#   docker compose -f docker-compose.yml -f "docker-compose.accel.$env:FRIGATE_CONFIG_VARIANT.yml" \
+#     -f docker-compose.proxy.yml up -d
+#
+# mosquitto (1883) y postgres (5432) NO se tocan aquí porque ya no conviene
+# exponerlos nunca fuera de tu red local — si los necesitas desde el host
+# para depurar (ver README, sección "Verifica"), hazlo con
+# `docker compose exec` en vez de publicarlos permanentemente.
+
+name: vigilancia
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api-backend
+      - frontend
+    networks: [vigilancia_net]
+
+  # Con Caddy delante, estos servicios ya no necesitan (ni deben) publicar
+  # su puerto directamente al host — solo se alcanzan por la red interna de
+  # Docker (vigilancia_net), que es como ya los consume Caddy arriba.
+  api-backend:
+    ports: !override []
+
+  frontend:
+    ports: !override []
+
+  frigate:
+    # !override reemplaza la lista completa (por defecto docker compose
+    # CONCATENA listas entre archivos, no las reemplaza) — sin esto, 8971
+    # seguiría publicado al host además de estar detrás de Caddy.
+    ports: !override
+      - "8554:8554"       # RTSP restream — weapon-detector lo sigue necesitando igual
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+      # 8971 (UI/API) ya no se publica al host: se accede vía Caddy en
+      # frigate.$PUBLIC_DOMAIN (por defecto frigate.localhost).
