@@ -23,6 +23,13 @@ class Settings(BaseSettings):
 
     api_cors_origins: str = "http://localhost:3000"
 
+    # Purga programada de datos personales vencidos (app/retention.py). 0 = desactivada
+    # (solo purga manual desde Privacidad → Retención).
+    retention_purge_interval_hours: int = 6
+
+    # Para el asistente "doctor" (GET /api/doctor, app/doctor_checks.py): dónde está Frigate.
+    frigate_url: str = "http://frigate:5000"
+
     # Ver docs/seguridad.md — nunca actives esto en un despliegue expuesto
     # fuera de tu red local. Solo para arrancar rápido en desarrollo.
     allow_insecure_secrets: bool = False

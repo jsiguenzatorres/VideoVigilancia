@@ -282,3 +282,18 @@ class QueueStatsOut(BaseModel):
     served_recent: int
     max_length: int | None
     max_wait_seconds: int | None
+
+
+class AlertFeedbackIn(BaseModel):
+    verdict: str  # false_positive | confirmed
+    reason: str | None = None
+
+
+class AlertFeedbackOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    alert_id: str
+    verdict: str
+    reason: str | None
+    marked_by: str
+    marked_at: datetime

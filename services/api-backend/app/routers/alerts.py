@@ -9,12 +9,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..audit import append_audit
+from ..config import Settings
 from ..db import get_db
-from ..models import Alert, Event, IncidentNote
-from ..schemas import AlertOut, IncidentNoteIn, IncidentNoteOut
+from ..models import Alert, AlertFeedback, Event, IncidentNote
+from ..schemas import AlertFeedbackIn, AlertFeedbackOut, AlertOut, IncidentNoteIn, IncidentNoteOut
 from ..security.rbac import CurrentUser, get_current_user, require_role
+from ..utils import clean_reason
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
+_settings = Settings()
 
 
 def _get_alert_or_404(alert_id: str, db: Session) -> Alert:
@@ -108,6 +112,56 @@ def add_note(
     db.commit()
     db.refresh(note)
     return note
+
+
+def _feedback_out(row: AlertFeedback) -> AlertFeedbackOut:
+    return AlertFeedbackOut(
+        alert_id=str(row.alert_id), verdict=row.verdict, reason=row.reason,
+        marked_by=row.marked_by, marked_at=row.marked_at,
+    )
+
+
+@router.get("/{alert_id}/feedback", response_model=AlertFeedbackOut | None)
+def get_feedback(
+    alert_id: str,
+    db: Session = Depends(get_db),
+    _user=Depends(require_role("admin", "operator", "viewer")),
+):
+    alert = _get_alert_or_404(alert_id, db)
+    row = db.get(AlertFeedback, alert.id)
+    return _feedback_out(row) if row else None
+
+
+@router.put("/{alert_id}/feedback", response_model=AlertFeedbackOut)
+def set_feedback(
+    alert_id: str,
+    body: AlertFeedbackIn,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(require_role("admin", "operator")),
+):
+    """«Marcar como falsa» (o «confirmada»): el veredicto de una persona sobre la alerta. Alimenta el
+    informe de falsas alertas por regla (GET /api/reports/false-alerts). Se puede corregir después;
+    cada cambio queda en la bitácora. Marcar falsa exige un motivo corto."""
+    if body.verdict not in ("false_positive", "confirmed"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El veredicto debe ser 'false_positive' o 'confirmed'.")
+    alert = _get_alert_or_404(alert_id, db)
+    reason = clean_reason(body.reason, required=body.verdict == "false_positive")
+
+    row = db.get(AlertFeedback, alert.id)
+    old = {"verdict": row.verdict, "reason": row.reason} if row else None
+    now = datetime.now(timezone.utc)
+    if row is None:
+        row = AlertFeedback(alert_id=alert.id, verdict=body.verdict, reason=reason, marked_by=user.username, marked_at=now)
+        db.add(row)
+    else:
+        row.verdict, row.reason, row.marked_by, row.marked_at = body.verdict, reason, user.username, now
+    append_audit(
+        db, _settings.audit_hmac_key, user,
+        action="alert.feedback", target=f"alert:{alert.id}",
+        old_value=old, new_value={"verdict": body.verdict, "rule": alert.rule_triggered}, reason=reason,
+    )
+    db.commit()
+    return _feedback_out(row)
 
 
 @router.get("/{alert_id}/export")

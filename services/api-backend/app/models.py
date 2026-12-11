@@ -77,6 +77,93 @@ class WatchlistPlate(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class KnownFace(Base):
+    """Lista de rostros (postgres/init/001 + 011). Dato biométrico: solo se administra
+    con el reconocimiento facial activado y con motivo registrado (routers/faces.py)."""
+
+    __tablename__ = "known_faces"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    frigate_face_name: Mapped[str | None] = mapped_column(String(100), unique=True)
+    display_name: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(20), default="known")
+    reason: Mapped[str | None] = mapped_column(Text)
+    added_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PlateDetected(Base):
+    __tablename__ = "plates_detected"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id"))
+    camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
+    plate_text: Mapped[str] = mapped_column(String(15))
+    confidence: Mapped[float | None] = mapped_column(Numeric(5, 4))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FaceDetected(Base):
+    __tablename__ = "faces_detected"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id"))
+    camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
+    known_face_id: Mapped[int | None] = mapped_column(ForeignKey("known_faces.id"))
+    confidence: Mapped[float | None] = mapped_column(Numeric(5, 4))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AudioTranscript(Base):
+    __tablename__ = "audio_transcripts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id"))
+    camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
+    transcript_text: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PrivacyFeature(Base):
+    """Estado y justificación del reconocimiento facial / de placas (011_privacy.sql)."""
+
+    __tablename__ = "privacy_features"
+
+    feature: Mapped[str] = mapped_column(String(30), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    purpose: Mapped[str | None] = mapped_column(Text)
+    legal_basis: Mapped[str | None] = mapped_column(String(40))
+    legal_basis_detail: Mapped[str | None] = mapped_column(Text)
+    responsible: Mapped[str | None] = mapped_column(String(120))
+    retention_days: Mapped[int | None] = mapped_column(Integer)
+    legal_review_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    activated_by: Mapped[str | None] = mapped_column(String(50))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RetentionPolicy(Base):
+    __tablename__ = "retention_policy"
+
+    data_type: Mapped[str] = mapped_column(String(40), primary_key=True)
+    days: Mapped[int] = mapped_column(Integer)
+    updated_by: Mapped[str | None] = mapped_column(String(50))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AlertFeedback(Base):
+    """Veredicto humano sobre una alerta (013_alert_feedback.sql)."""
+
+    __tablename__ = "alert_feedback"
+
+    alert_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("alerts.id"), primary_key=True)
+    verdict: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(Text)
+    marked_by: Mapped[str] = mapped_column(String(50))
+    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Alert(Base):
     __tablename__ = "alerts"
 

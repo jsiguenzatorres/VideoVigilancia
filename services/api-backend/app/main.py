@@ -13,19 +13,25 @@ from vigilancia_common import require_secret
 
 from .config import Settings
 from .rate_limit import limiter
+from .retention import SYSTEM_ACTOR, purge_and_audit
 from .routers import (
     alerts,
     audit,
     auth,
     cameras,
+    doctor,
     events,
+    faces,
     fleet,
     hours,
     incidents,
     occupancy,
     plates,
+    privacy,
     push,
     queue,
+    reports,
+    retention,
     rules,
     users,
 )
@@ -47,10 +53,37 @@ if "*" in settings.cors_origins:
         "de tu dashboard antes de exponer esta API fuera de tu red local (ver docs/seguridad.md)."
     )
 
+def _purge_once() -> None:
+    from .db import SessionLocal
+
+    with SessionLocal() as db:
+        outcome = purge_and_audit(
+            db, settings.audit_hmac_key, SYSTEM_ACTOR, reason="Purga programada por política de retención"
+        )
+    if outcome["total"]:
+        logger.info("Purga de retención: %s filas afectadas", outcome["total"])
+
+
+async def _retention_loop(interval_hours: int) -> None:
+    """Purga datos personales vencidos cada `interval_hours` (RETENTION_PURGE_INTERVAL_HOURS).
+    Un fallo (p. ej. migración 012 sin aplicar) se registra y se reintenta en el siguiente ciclo."""
+    while True:
+        try:
+            await asyncio.to_thread(_purge_once)
+        except Exception:  # noqa: BLE001
+            logger.exception("Falló la purga programada de retención")
+        await asyncio.sleep(interval_hours * 3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     start_mqtt_bridge(settings, asyncio.get_event_loop())
+    purge_task = None
+    if settings.retention_purge_interval_hours > 0:
+        purge_task = asyncio.create_task(_retention_loop(settings.retention_purge_interval_hours))
     yield
+    if purge_task:
+        purge_task.cancel()
     stop_mqtt_bridge()
 
 
@@ -70,14 +103,19 @@ app.include_router(alerts.router)
 app.include_router(audit.router)
 app.include_router(auth.router)
 app.include_router(cameras.router)
+app.include_router(doctor.router)
 app.include_router(events.router)
+app.include_router(faces.router)
 app.include_router(fleet.router)
 app.include_router(hours.router)
 app.include_router(incidents.router)
 app.include_router(occupancy.router)
 app.include_router(plates.router)
+app.include_router(privacy.router)
 app.include_router(push.router)
 app.include_router(queue.router)
+app.include_router(reports.router)
+app.include_router(retention.router)
 app.include_router(rules.router)
 app.include_router(users.router)
 
