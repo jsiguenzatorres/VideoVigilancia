@@ -1,4 +1,4 @@
-import { request } from "./apiClient.js";
+import { downloadFile, request } from "./apiClient.js";
 
 export const authApi = {
   login: (username, password) => request("/api/auth/login", { method: "POST", body: { username, password } }),
@@ -22,6 +22,9 @@ export const alertsApi = {
   addNote: (token, alertId, note) =>
     request(`/api/alerts/${alertId}/notes`, { method: "POST", token, body: { note } }),
   exportReport: (token, alertId) => request(`/api/alerts/${alertId}/export`, { token }),
+  getFeedback: (token, alertId) => request(`/api/alerts/${alertId}/feedback`, { token }),
+  setFeedback: (token, alertId, verdict, reason) =>
+    request(`/api/alerts/${alertId}/feedback`, { method: "PUT", token, body: { verdict, reason } }),
 };
 
 export const camerasApi = {
@@ -52,6 +55,46 @@ export const queueApi = {
 export const watchlistApi = {
   list: (token) => request("/api/plates/watchlist", { token }),
   add: (token, body) => request("/api/plates/watchlist", { method: "POST", token, body }),
+  remove: (token, plateId, reason) =>
+    request(`/api/plates/watchlist/${plateId}`, { method: "DELETE", token, body: { reason } }),
+  detected: (token, { plate, limit = 100 } = {}) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (plate) qs.set("plate", plate);
+    return request(`/api/plates/detected?${qs.toString()}`, { token });
+  },
+};
+
+export const facesApi = {
+  list: (token) => request("/api/faces", { token }),
+  add: (token, body) => request("/api/faces", { method: "POST", token, body }),
+  setActive: (token, faceId, active, reason) =>
+    request(`/api/faces/${faceId}`, { method: "PATCH", token, body: { active, reason } }),
+  remove: (token, faceId, reason) => request(`/api/faces/${faceId}`, { method: "DELETE", token, body: { reason } }),
+};
+
+export const privacyApi = {
+  get: (token) => request("/api/privacy", { token }),
+  setFeature: (token, feature, body) =>
+    request(`/api/privacy/features/${feature}`, { method: "PUT", token, body }),
+};
+
+export const retentionApi = {
+  get: (token) => request("/api/retention", { token }),
+  set: (token, dataType, days, reason) =>
+    request(`/api/retention/${dataType}`, { method: "PUT", token, body: { days, reason } }),
+  purge: (token, reason) => request("/api/retention/purge", { method: "POST", token, body: { reason } }),
+};
+
+export const reportsApi = {
+  falseAlerts: (token, days) => request(`/api/reports/false-alerts?days=${days}`, { token }),
+  occupancy: (token, days) => request(`/api/reports/occupancy-hourly?days=${days}`, { token }),
+  queues: (token, days) => request(`/api/reports/queues-hourly?days=${days}`, { token }),
+  downloadCsv: (token, report, days) =>
+    downloadFile(`/api/reports/${report}?days=${days}&format=csv`, `${report}-${days}d.csv`, { token }),
+};
+
+export const doctorApi = {
+  run: (token) => request("/api/doctor", { token }),
 };
 
 export const usersApi = {

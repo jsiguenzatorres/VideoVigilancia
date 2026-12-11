@@ -71,6 +71,12 @@ function Switch({ checked, disabled, label, onClick }) {
   );
 }
 
+// Detecciones cuyo modelo propio aún no existe (armas, fuego/humo, rostro cubierto): se marcan «en desarrollo».
+// Mismo criterio que el doctor del API (routers/doctor.py): el catálogo dice «con un modelo entrenado».
+function needsTrainedModel(rule) {
+  return Boolean(rule.requires && rule.requires.toLowerCase().includes("modelo entrenado"));
+}
+
 function alertsText(n) {
   return `${n} ${n === 1 ? "alerta" : "alertas"}`;
 }
@@ -652,6 +658,14 @@ export default function AlertRulesPage() {
                       {r.uses_operating_hours === true && (
                         <Pill tone="sky" title="Solo funciona una vez configurado el horario de operación">
                           Usa horario de operación
+                        </Pill>
+                      )}
+                      {needsTrainedModel(r) && (
+                        <Pill
+                          tone="amber"
+                          title="Esta detección necesita un modelo entrenado que aún no existe en el sistema: no dispara hasta tenerlo"
+                        >
+                          En desarrollo
                         </Pill>
                       )}
                       {r.locked && (

@@ -91,7 +91,7 @@ def _site(db: Session, frigate_cameras: list[str] | None) -> list[dx.Check]:
 def _rules_needing_models(db: Session) -> list[dx.Check]:
     needing = sorted(
         r.name for r in db.scalars(select(AlertRule).where(AlertRule.enabled.is_(True))).all()
-        if r.requires and "modelo" in r.requires.lower()
+        if r.requires and "modelo entrenado" in r.requires.lower()
     )
     if needing:
         return [dx.Check(

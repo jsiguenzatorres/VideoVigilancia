@@ -42,3 +42,18 @@ export async function request(path, { method = "GET", token, body } = {}) {
 
   return data;
 }
+
+/** Descarga un archivo (CSV) que requiere el token: un <a href> no puede mandar el header Authorization,
+ * así que se baja como blob y se dispara la descarga desde el navegador. */
+export async function downloadFile(path, filename, { token } = {}) {
+  const resp = await fetch(`${API_BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!resp.ok) throw new ApiError(`No se pudo descargar (${resp.status})`, resp.status);
+  const url = URL.createObjectURL(await resp.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

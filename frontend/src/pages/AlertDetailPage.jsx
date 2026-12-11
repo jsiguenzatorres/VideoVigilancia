@@ -19,14 +19,19 @@ export default function AlertDetailPage() {
   const [noteText, setNoteText] = useState("");
   const [resolveNote, setResolveNote] = useState("");
   const [exportResult, setExportResult] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [falseReason, setFalseReason] = useState("");
+  const [markingFalse, setMarkingFalse] = useState(false);
 
   async function reload() {
-    const [alertData, notesData] = await Promise.all([
+    const [alertData, notesData, feedbackData] = await Promise.all([
       alertsApi.get(token, alertId),
       alertsApi.listNotes(token, alertId),
+      alertsApi.getFeedback(token, alertId),
     ]);
     setAlert(alertData);
     setNotes(notesData);
+    setFeedback(feedbackData);
   }
 
   useEffect(() => {
@@ -67,6 +72,19 @@ export default function AlertDetailPage() {
       await alertsApi.resolve(token, alertId, resolveNote.trim());
       setResolveNote("");
     });
+  }
+
+  function handleFalse(e) {
+    e.preventDefault();
+    withBusy(async () => {
+      await alertsApi.setFeedback(token, alertId, "false_positive", falseReason.trim());
+      setFalseReason("");
+      setMarkingFalse(false);
+    });
+  }
+
+  function handleConfirmed() {
+    withBusy(() => alertsApi.setFeedback(token, alertId, "confirmed", null));
   }
 
   async function handleExport() {
@@ -130,6 +148,56 @@ export default function AlertDetailPage() {
           >
             Reconocer alerta
           </button>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-400">¿Fue una falsa alerta?</h3>
+        <p className="mt-1 text-xs text-slate-500">
+          Tu veredicto alimenta el informe de falsas alertas por regla (Informes) y sirve para ajustar la regla.
+        </p>
+        {feedback && (
+          <p className={`mt-3 text-sm ${feedback.verdict === "false_positive" ? "text-amber-300" : "text-emerald-300"}`}>
+            {feedback.verdict === "false_positive" ? "Marcada como falsa" : "Confirmada como real"} por {feedback.marked_by}
+            {feedback.reason ? `: ${feedback.reason}` : ""}
+          </p>
+        )}
+        {canManage && !markingFalse && (
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setMarkingFalse(true)}
+              disabled={busy}
+              className="rounded-lg border border-amber-600/60 px-4 py-2 text-sm font-medium text-amber-300 hover:bg-amber-950/40 disabled:opacity-60"
+            >
+              Marcar como falsa
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmed}
+              disabled={busy}
+              className="rounded-lg border border-emerald-600/60 px-4 py-2 text-sm font-medium text-emerald-300 hover:bg-emerald-950/40 disabled:opacity-60"
+            >
+              Confirmar como real
+            </button>
+          </div>
+        )}
+        {canManage && markingFalse && (
+          <form onSubmit={handleFalse} className="mt-3 flex gap-2">
+            <input
+              required
+              value={falseReason}
+              onChange={(e) => setFalseReason(e.target.value)}
+              placeholder="¿Qué la causó? Ej. sombra de un árbol, cámara movida por el viento"
+              className="flex-1 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
+            />
+            <button type="submit" disabled={busy} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-60">
+              Guardar
+            </button>
+            <button type="button" onClick={() => setMarkingFalse(false)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">
+              Cancelar
+            </button>
+          </form>
         )}
       </div>
 
