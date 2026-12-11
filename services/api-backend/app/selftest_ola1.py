@@ -34,7 +34,7 @@ def _serve() -> None:
             return
         try:
             conn.settimeout(1)
-            if conn.recv(64).startswith(b"OPTIONS"):
+            if conn.recv(4096).startswith(b"OPTIONS"):  # leer todo el pedido: si queda algo sin leer, cerrar manda un RST
                 conn.sendall(b"RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n")
         except OSError:
             pass
@@ -483,8 +483,8 @@ def test_t6_doctor_unit() -> None:
     fake_pw = "SuperSecreto" + "123"  # valor inventado de prueba; se arma por partes para no parecer una credencial real
     assert dx.redact_url(f"rtsp://admin:{fake_pw}@10.0.0.5:554/s") == "rtsp://***@10.0.0.5:554/s"
     assert "SuperSecreto123" not in dx.redact_url(f"rtsp://admin:{fake_pw}@10.0.0.5/s?token=abc")
-    status, _ = dx.rtsp_probe(f"rtsp://u:p@127.0.0.1:{FAKE_PORT}/x")
-    assert status == dx.OK
+    status, detail = dx.rtsp_probe(f"rtsp://u:p@127.0.0.1:{FAKE_PORT}/x")
+    assert status == dx.OK, detail
     status, detail = dx.rtsp_probe("rtsp://127.0.0.1:1/x", timeout=1)
     assert status == dx.FAIL, detail
     assert dx.rtsp_probe("http://x/")[0] == dx.SKIP
