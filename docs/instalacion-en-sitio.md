@@ -100,7 +100,7 @@ docker compose -f docker-compose.yml -f "docker-compose.accel.$env:FRIGATE_CONFI
 ```
 La base de datos se crea sola con los 10 scripts (`postgres/init/`) en el primer arranque.
 
-En el archivo de Frigate vienen activadas funciones pesadas que **descargan modelos y consumen CPU**: `genai` (necesita Ollama), `semantic_search`, `face_recognition`, `lpr` y `audio_transcription`. La primera noche déjalas en `enabled: false` y actívalas de a una cuando la base funcione. (Reconocimiento facial: solo si el cliente lo decidió; con menores, no sin revisión legal.)
+En el archivo de Frigate vienen activadas funciones pesadas que **descargan modelos y consumen CPU**: `genai` (necesita Ollama), `semantic_search`, `face_recognition`, `lpr` y `audio_transcription`. La primera noche déjalas en `enabled: false` y actívalas de a una cuando la base funcione. (`face_recognition` y `lpr` ya vienen en `false` por defecto; se activan solo tras registrar finalidad y base legal en el panel, pantalla «Privacidad y retención» — ver `docs/privacidad.md`. Reconocimiento facial: solo si el cliente lo decidió; con menores, no sin revisión legal.)
 
 ### 3.6 Primer usuario y verificación
 ```powershell
