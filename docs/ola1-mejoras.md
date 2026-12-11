@@ -75,7 +75,7 @@ Con la evidencia de arriba (sintética):
 | Se puede marcar una alerta como falsa y ver la tasa por regla | **Sí (código)** | `selftest_ola1` (T4) |
 | Informes de aforo/colas por hora sin datos personales, exportables | **Sí (código)** | `selftest_ola1` (T5) |
 | Un diagnóstico dice qué falta en la instalación | **Sí (código)**, lectura de Frigate sin probar en real | `selftest_ola1` (T6) |
-| Detecta armas / fuego / rostro cubierto | **No**: «En desarrollo» | falta modelo entrenado |
+| Detección de armas / fuego / rostro cubierto | **No**: «En desarrollo» | falta modelo entrenado |
 | Funciona con cámaras reales en un cliente | **No**: falta piloto | ver sección 6 |
 
 ## 6. Pendiente de Juan
@@ -87,5 +87,5 @@ Con la evidencia de arriba (sintética):
 5. Credenciales de Drive y hardware Zigbee (siguen pendientes de antes).
 6. Aplicar las correcciones de `docs/honestidad-textos.md` en la propuesta `.docx` (no se editó) y revisar `marketing/collage_dashboard.png`.
 7. Agregar a `ignorar` del verificador las dos frases que son nombre de módulo o lista de «NO digas» (sección 4 de `docs/honestidad-textos.md`).
-8. Confirmar en vivo la frase «Tus cámaras ya graban. Ahora también avisan.» (`marketing/prompt-gemini-diseno-promocional.txt:32` y `:115`), que se dejó sin cambiar.
+8. Confirmar en vivo el eslogan «Tus cámaras ya graban…» (`marketing/prompt-gemini-diseno-promocional.txt:32` y `:115`), que se dejó sin cambiar.
 9. Subir la rama (`git push`) y abrir PR solo cuando Juan lo confirme. No se hizo push ni despliegue.
