@@ -20,12 +20,29 @@ import uuid
 from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
-from vigilancia_common import AudioRiskAlert, EventSource, Topics, UnifiedAlert, UnifiedEvent, WeaponDetection
+from vigilancia_common import (
+    AbandonedObjectDetection,
+    AudioRiskAlert,
+    BehaviorDetection,
+    CameraTamperDetection,
+    EventSource,
+    FaceCoverDetection,
+    FireSmokeDetection,
+    OccupancyAlert,
+    PhysicalEvent,
+    QueueAlert,
+    Topics,
+    UnifiedAlert,
+    UnifiedEvent,
+    WeaponDetection,
+)
 
 from .config import Settings
-from .db import Alert, Event, NotificationLog, get_session
+from .db import Alert, Event, NotificationLog, get_or_create_camera_id, get_session
 from .notifiers import build_notifiers
+from .rules.catalog import SiteState
 from .rules.engine import Rule, RuleEngine
+from .rules.fleet import check_unauthorized_fleet_plate
 from .rules.watchlist import check_watchlist_match
 
 logger = logging.getLogger(__name__)
@@ -66,6 +83,7 @@ def parse_frigate_event(payload: dict) -> UnifiedEvent | None:
         label=label,
         sub_label=sub_label,
         confidence=after.get("top_score") or after.get("score"),
+        zones=sorted(set(after.get("current_zones") or []) | set(after.get("entered_zones") or [])),
         frigate_event_id=after.get("id"),
         payload=after,
         started_at=started_at,
@@ -96,6 +114,7 @@ def parse_frigate_review(payload: dict) -> UnifiedEvent | None:
         event_type="review",
         label=severity,
         threat_level=threat_level,
+        zones=list(data.get("zones") or []),
         payload=after,
         started_at=started_at,
     )
@@ -114,6 +133,26 @@ def parse_weapon_detection(payload: dict) -> UnifiedEvent:
     )
 
 
+def parse_service_offline(topic: str, service_hint: str | None = None) -> UnifiedEvent:
+    """Construye un evento sintético cuando un LWT de MQTT anuncia "offline"
+    para un detector/servicio — reutiliza el mismo pipeline de reglas +
+    notificadores que cualquier otro evento, en vez de un camino aparte."""
+    parts = topic.split("/")
+    camera = "_system"
+    service = service_hint or (parts[1] if len(parts) > 1 else topic)
+    if topic.startswith("vigilancia/") and topic.endswith("/status") and len(parts) == 4:
+        service, camera = parts[1], parts[2]
+
+    return UnifiedEvent(
+        source=EventSource.SYSTEM,
+        camera=camera,
+        event_type="service_offline",
+        label=service,
+        payload={"service": service, "topic": topic},
+        started_at=datetime.now(timezone.utc),
+    )
+
+
 def parse_audio_risk(payload: dict) -> UnifiedEvent:
     alert = AudioRiskAlert.model_validate(payload)
     return UnifiedEvent(
@@ -127,17 +166,144 @@ def parse_audio_risk(payload: dict) -> UnifiedEvent:
     )
 
 
+def parse_occupancy_alert(payload: dict) -> UnifiedEvent:
+    alert = OccupancyAlert.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.OCCUPANCY_MONITOR,
+        camera=alert.zone,
+        event_type="capacity_exceeded",
+        label=alert.object_label,
+        confidence=None,
+        payload=alert.model_dump(mode="json"),
+        started_at=alert.timestamp,
+    )
+
+
+def parse_queue_alert(payload: dict) -> UnifiedEvent:
+    alert = QueueAlert.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.OCCUPANCY_MONITOR,
+        camera=alert.zone,
+        event_type=f"queue_{alert.kind}",  # queue_length | queue_wait: cada uno con su regla
+        label="person",
+        payload=alert.model_dump(mode="json"),
+        started_at=alert.timestamp,
+    )
+
+
+def parse_abandoned_object(payload: dict) -> UnifiedEvent:
+    detection = AbandonedObjectDetection.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.ABANDONED_OBJECT,
+        camera=detection.camera,
+        event_type="abandoned_object",
+        label=detection.label,
+        confidence=detection.confidence,
+        payload=detection.model_dump(mode="json"),
+        started_at=detection.frame_ts,
+    )
+
+
+def parse_camera_tamper(payload: dict) -> UnifiedEvent:
+    # event_type = camera_<tipo>: cada tipo tiene su propia regla (y su propio texto de alerta).
+    detection = CameraTamperDetection.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.CAMERA_TAMPER,
+        camera=detection.camera,
+        event_type=f"camera_{detection.tamper_type}",
+        label=detection.tamper_type,
+        payload=detection.model_dump(mode="json"),
+        started_at=detection.frame_ts,
+    )
+
+
+def parse_physical(payload: dict) -> UnifiedEvent:
+    # camera = el dispositivo (no la cámara que lo cubre): así el cooldown es por puerta/sensor y no se
+    # mezclan dos puertas frente a la misma cámara. La cámara asociada viaja en el payload.
+    event = PhysicalEvent.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.PHYSICAL,
+        camera=event.device,
+        event_type=event.kind,
+        label=event.location,
+        payload=event.model_dump(mode="json"),
+        started_at=event.timestamp,
+    )
+
+
+def parse_behavior(payload: dict) -> UnifiedEvent:
+    detection = BehaviorDetection.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.BEHAVIOR,
+        camera=detection.camera,
+        event_type=detection.kind,  # fight | person_down | close_pair
+        label="person",
+        payload=detection.model_dump(mode="json"),
+        started_at=detection.frame_ts,
+    )
+
+
+def parse_face_cover(payload: dict) -> UnifiedEvent:
+    detection = FaceCoverDetection.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.FACE_COVER,
+        camera=detection.camera,
+        event_type="face_covered",
+        label=detection.label,
+        confidence=detection.confidence,
+        payload=detection.model_dump(mode="json"),
+        started_at=detection.frame_ts,
+    )
+
+
+def parse_fire_smoke(payload: dict) -> UnifiedEvent:
+    detection = FireSmokeDetection.model_validate(payload)
+    return UnifiedEvent(
+        source=EventSource.FIRE_SMOKE,
+        camera=detection.camera,
+        event_type=detection.label,  # fire | smoke: cada uno con su regla
+        label=detection.label,
+        confidence=detection.confidence,
+        payload=detection.model_dump(mode="json"),
+        started_at=detection.frame_ts,
+    )
+
+
+def parse_manual_panic(payload: dict) -> UnifiedEvent:
+    """vigilancia/manual/panic — publicado por api-backend cuando un usuario
+    autenticado activa el botón de pánico (POST /api/incidents/panic)."""
+    return UnifiedEvent(
+        source=EventSource.MANUAL,
+        camera=payload.get("camera") or "_general",
+        event_type="panic_button",
+        payload=payload,
+        started_at=datetime.now(timezone.utc),
+    )
+
+
 class OrchestratorHandler:
     def __init__(self, settings: Settings, engine: RuleEngine):
         self._settings = settings
         self._engine = engine
         self._notifiers = build_notifiers(settings)
+        self._site_state = SiteState()
         self._mqtt: mqtt.Client | None = None
 
     def attach(self, client: mqtt.Client) -> None:
         self._mqtt = client
 
     def handle_message(self, topic: str, raw_payload: bytes) -> None:
+        # Los topics de status/salud/LWT llevan un payload de texto plano
+        # ("online"/"offline"), no JSON — se resuelven aparte, antes de
+        # intentar decodificar JSON (que fallaría y se descartaría con un
+        # warning si se colara por el camino de abajo).
+        if self._is_status_topic(topic):
+            text = raw_payload.decode("utf-8", errors="replace").strip().lower()
+            if text == "offline":
+                hint = "frigate" if topic == Topics.FRIGATE_AVAILABLE else None
+                self._process(parse_service_offline(topic, service_hint=hint))
+            return
+
         try:
             payload = json.loads(raw_payload.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -153,6 +319,24 @@ class OrchestratorHandler:
             event = parse_weapon_detection(payload)
         elif topic.startswith("vigilancia/audio-risk/") and topic.endswith("/alert"):
             event = parse_audio_risk(payload)
+        elif topic == Topics.MANUAL_PANIC:
+            event = parse_manual_panic(payload)
+        elif topic.startswith("vigilancia/occupancy-monitor/") and topic.endswith("/alert"):
+            event = parse_occupancy_alert(payload)
+        elif topic.startswith("vigilancia/occupancy-monitor/") and topic.endswith("/queue-alert"):
+            event = parse_queue_alert(payload)
+        elif topic.startswith("vigilancia/abandoned-object-detector/") and topic.endswith("/detection"):
+            event = parse_abandoned_object(payload)
+        elif topic.startswith("vigilancia/camera-tamper-detector/") and topic.endswith("/detection"):
+            event = parse_camera_tamper(payload)
+        elif topic.startswith("vigilancia/fire-smoke-detector/") and topic.endswith("/detection"):
+            event = parse_fire_smoke(payload)
+        elif topic.startswith("vigilancia/face-cover-detector/") and topic.endswith("/detection"):
+            event = parse_face_cover(payload)
+        elif topic.startswith("vigilancia/behavior-detector/") and topic.endswith("/detection"):
+            event = parse_behavior(payload)
+        elif topic.startswith("vigilancia/physical/") and topic.endswith("/event"):
+            event = parse_physical(payload)
         else:
             return
 
@@ -161,21 +345,36 @@ class OrchestratorHandler:
 
         self._process(event)
 
+    @staticmethod
+    def _is_status_topic(topic: str) -> bool:
+        return topic == Topics.FRIGATE_AVAILABLE or (
+            topic.startswith("vigilancia/") and (topic.endswith("/status") or topic.startswith("vigilancia/system/health/"))
+        )
+
     def _process(self, event: UnifiedEvent) -> None:
         session = get_session()
         try:
-            context = {"watchlist_match": check_watchlist_match(session, event)}
-            rule = self._engine.evaluate(event, context)
+            snapshot = self._site_state.snapshot(session)  # antes de escribir nada en la sesión
+            camera_id = get_or_create_camera_id(session, event.camera)
+            context = {
+                "watchlist_match": check_watchlist_match(session, event),
+                "unauthorized_fleet_plate": check_unauthorized_fleet_plate(session, event, camera_id),
+                "after_hours_camera": event.camera not in snapshot.silent_cameras,
+            }
+            rule = self._engine.evaluate(
+                event, context, disabled=snapshot.disabled, site_hours=snapshot.hours
+            )
             if rule is None:
                 return
 
-            self._dispatch(session, event, rule)
+            self._dispatch(session, event, rule, camera_id)
         finally:
             session.close()
 
-    def _dispatch(self, session, event: UnifiedEvent, rule: Rule) -> None:
+    def _dispatch(self, session, event: UnifiedEvent, rule: Rule, camera_id: int | None) -> None:
         db_event = Event(
             source=event.source.value,
+            camera_id=camera_id,
             event_type=event.event_type,
             label=event.label,
             sub_label=event.sub_label,
@@ -262,6 +461,22 @@ def build_mqtt_client(settings: Settings, engine: RuleEngine) -> mqtt.Client:
         c.subscribe(Topics.FRIGATE_REVIEWS)
         c.subscribe(Topics.WEAPON_DETECTION_WILDCARD)
         c.subscribe(Topics.AUDIO_RISK_ALERT_WILDCARD)
+        c.subscribe(Topics.MANUAL_PANIC)
+        c.subscribe(Topics.OCCUPANCY_ALERT_WILDCARD)
+        c.subscribe(Topics.QUEUE_ALERT_WILDCARD)
+        c.subscribe(Topics.ABANDONED_OBJECT_WILDCARD)
+        c.subscribe(Topics.CAMERA_TAMPER_WILDCARD)
+        c.subscribe(Topics.FIRE_SMOKE_WILDCARD)
+        c.subscribe(Topics.FACE_COVER_WILDCARD)
+        c.subscribe(Topics.BEHAVIOR_WILDCARD)
+        c.subscribe(Topics.PHYSICAL_WILDCARD)
+        # Watchdog: LWT/heartbeat de cada detector + disponibilidad de Frigate.
+        # Publicados desde hace tiempo por cada servicio (ver mqtt_topics.py),
+        # pero nadie los escuchaba — sin esto, un detector caído es un punto
+        # ciego silencioso.
+        c.subscribe(Topics.SERVICE_STATUS_WILDCARD)
+        c.subscribe(Topics.HEALTH_WILDCARD)
+        c.subscribe(Topics.FRIGATE_AVAILABLE)
         c.publish(Topics.health("alert-orchestrator"), "online", retain=True)
 
     def on_message(c, userdata, msg):

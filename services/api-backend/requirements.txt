@@ -6,4 +6,6 @@ pydantic==2.9.2
 pydantic-settings==2.6.1
 PyJWT==2.9.0
 bcrypt==4.2.0
+slowapi==0.1.10
+paho-mqtt==2.1.0
 -e ../common

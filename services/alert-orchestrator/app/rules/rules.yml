@@ -3,14 +3,92 @@
 # repetidas para la misma (cámara, regla) dentro de esa ventana.
 #
 # Condiciones soportadas en "when" (todas deben cumplirse - AND implícito):
-#   source: frigate_review | frigate_event | weapon_detector | audio_risk
-#   event_type: person | car | plate | face | weapon | scream | gunshot | ...
+#   source: frigate_review | frigate_event | weapon_detector | audio_risk |
+#           manual | system | fleet_control
+#   event_type: person | car | plate | face | weapon | scream | gunshot |
+#               panic_button | service_offline | ...
 #   threat_level_gte: 1 | 2          (solo aplica a source: frigate_review)
 #   watchlist_match: true            (requiere lookup en Postgres, ver watchlist.py)
+#   unauthorized_fleet_plate: true   (requiere lookup en Postgres, ver rules/fleet.py)
 #   min_confidence: 0.0-1.0
+#   zone: patio | [patio, cancha]    (zona de Frigate por la que pasó o está el objeto; basta
+#                                     con una de la lista. La permanencia mínima se configura
+#                                     en Frigate con loitering_time de la zona)
+#   in_schedule: <horario>           (AHORA cae dentro del horario definido en "schedules")
+#   outside_schedule: <horario>      (AHORA cae fuera de ese horario, ej. intrusión nocturna)
+#                                    Nombre reservado `operating_hours` = el horario de operación
+#                                    del sitio, que el admin edita en el dashboard (no se define
+#                                    aquí). Mientras no esté configurado, la regla NO dispara.
+#   after_hours_camera: true         (la cámara NO está marcada como de 24 h en el dashboard:
+#                                    Cámaras -> "Vigilar fuera de horario")
+#   recent_event:                    (corroboración: en la MISMA cámara hubo, en los últimos N s, un
+#     within_seconds: 60              evento que cumple alguno de los criterios de `match`; dentro de un
+#     match:                          criterio, source y event_type se cumplen ambos)
+#       - {source: audio_risk}
+#       - {source: frigate_event, event_type: [scream, yell]}
+#                                    Cuenta cualquier evento evaluado, haya alertado o no. Pon la regla
+#                                    corroborada ANTES que la simple (gana la primera que coincide).
+#
+# Metadatos de catálogo de cada regla (los lee el dashboard, no afectan la evaluación):
+#   title: nombre corto en español      category: agrupación en la pantalla
+#   requires: qué necesita para poder disparar (se muestra al usuario)
+#   locked: true = alerta de seguridad crítica que no se puede desactivar desde el dashboard
+#   profiles: tipos de organización (vigilancia_common.BUSINESS_TYPES) para los que se
+#             SUGIERE activada por defecto; el admin puede activarla/desactivarla después.
+#
+# Una condición desconocida o un horario inexistente hacen que el servicio NO arranque
+# (mejor eso que una regla que dispare siempre en silencio).
+#
+# Ejemplo (descomentar y adaptar) — persona en el patio fuera del horario escolar:
+#
+# schedules:
+#   horario_escolar:
+#     timezone: America/El_Salvador
+#     windows:                        # "start"/"end" SIEMPRE entre comillas (17:30 sin comillas
+#       - days: [mon, tue, wed, thu, fri]   # YAML lo lee como el número 1050). Si end <= start,
+#         start: "06:30"                    # la ventana cruza la medianoche.
+#         end: "17:30"
+#     closed_dates: ["2026-12-25", "2026-12-01/2027-01-15"]   # feriados y vacaciones (fecha o rango)
+#
+# rules:
+#   - name: intrusion_fuera_de_horario
+#     when: {source: frigate_event, event_type: person, zone: patio, outside_schedule: horario_escolar}
+#     severity: high
+#     description: "Persona en el patio fuera del horario escolar"
+#     cooldown_seconds: 300
+#
+# (Para un horario que el cliente edite desde el dashboard, ver la regla presence_after_hours.)
 
 rules:
+  - name: panic_button
+    title: "Botón de pánico"
+    category: "Emergencia"
+    locked: true
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio, otro]
+    when:
+      source: manual
+      event_type: panic_button
+    severity: critical
+    description: "Botón de pánico activado manualmente"
+    cooldown_seconds: 10
+
+  - name: service_offline
+    title: "Servicio de vigilancia caído"
+    category: "Sistema"
+    locked: true
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio, otro]
+    when:
+      source: system
+      event_type: service_offline
+    severity: high
+    description: "Un servicio de vigilancia (detector, o Frigate) se desconectó inesperadamente"
+    cooldown_seconds: 600
+
   - name: weapon_detected
+    title: "Arma detectada"
+    category: "Armas y amenazas"
+    requires: "Servicio weapon-detector con un modelo entrenado"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio, otro]
     when:
       source: weapon_detector
     severity: critical
@@ -18,6 +96,10 @@ rules:
     cooldown_seconds: 30
 
   - name: critical_threat_genai
+    title: "Amenaza crítica (IA de Frigate)"
+    category: "Armas y amenazas"
+    requires: "GenAI de Frigate (Ollama)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio, otro]
     when:
       source: frigate_review
       threat_level_gte: 2
@@ -26,6 +108,10 @@ rules:
     cooldown_seconds: 60
 
   - name: suspicious_activity_genai
+    title: "Actividad sospechosa (IA de Frigate)"
+    category: "Armas y amenazas"
+    requires: "GenAI de Frigate (Ollama)"
+    profiles: [transporte_publico, cooperativa_banco, casa_habitacion, tienda, negocio]
     when:
       source: frigate_review
       threat_level_gte: 1
@@ -34,6 +120,10 @@ rules:
     cooldown_seconds: 120
 
   - name: plate_watchlist_match
+    title: "Placa en lista de vigilancia"
+    category: "Vehículos"
+    requires: "Placas cargadas en la lista de vigilancia y cámara con lectura de placas"
+    profiles: [transporte_publico, cooperativa_banco, casa_habitacion, tienda, negocio]
     when:
       source: frigate_event
       event_type: plate
@@ -42,7 +132,24 @@ rules:
     description: "Placa en lista de vigilancia detectada"
     cooldown_seconds: 300
 
+  - name: unauthorized_vehicle_in_bay
+    title: "Vehículo no autorizado en andén"
+    category: "Vehículos"
+    requires: "Flota autorizada cargada (menú Flota) y cámara con lectura de placas"
+    profiles: [transporte_publico]
+    when:
+      source: frigate_event
+      event_type: plate
+      unauthorized_fleet_plate: true
+    severity: high
+    description: "Vehículo no autorizado detectado en un andén con flota restringida"
+    cooldown_seconds: 300
+
   - name: face_blacklist_match
+    title: "Persona en lista negra reconocida"
+    category: "Personas"
+    requires: "Reconocimiento facial de Frigate con personas en lista negra (datos biométricos: revisar normativa)"
+    profiles: [transporte_publico]
     when:
       source: frigate_event
       event_type: face
@@ -51,7 +158,227 @@ rules:
     description: "Persona en lista negra reconocida"
     cooldown_seconds: 300
 
+  - name: presence_after_hours
+    title: "Presencia fuera del horario de operación"
+    category: "Personas"
+    requires: "Horario de operación configurado (pantalla Reglas de alerta). En cámaras de 24 h (cajero, patio de buses) desmarca 'Vigilar fuera de horario' en Cámaras"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, tienda, negocio]
+    when:
+      source: frigate_event
+      event_type: person
+      outside_schedule: operating_hours
+      after_hours_camera: true
+    severity: high
+    description: "Persona detectada fuera del horario de operación"
+    cooldown_seconds: 600
+
+  - name: fight_with_scream
+    title: "Posible pelea con gritos"
+    category: "Agresión"
+    requires: "Servicio behavior-detector (docker compose --profile behavior) con el modelo COCO de personas y detección de audio en esa cámara (Frigate: scream/yell, o audio-risk)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, tienda, negocio]
+    when:
+      source: behavior
+      event_type: fight
+      recent_event:
+        within_seconds: 60
+        match:
+          - {source: audio_risk}
+          - {source: frigate_event, event_type: [scream, yell]}
+    severity: high
+    description: "Movimiento brusco entre personas juntas y gritos en la misma cámara en el último minuto — verifica de inmediato"
+    cooldown_seconds: 120
+
+  - name: fight_detected
+    title: "Posible pelea (movimiento brusco entre personas)"
+    category: "Agresión"
+    requires: "Servicio behavior-detector (docker compose --profile behavior) con el modelo COCO de personas. Juego brusco, deporte o baile en el lugar también lo disparan: calibra en modo en seco"
+    profiles: [transporte_publico, centro_educativo]
+    when:
+      source: behavior
+      event_type: fight
+    severity: medium
+    description: "Movimiento brusco y sostenido entre personas juntas — verifica en vivo, puede ser juego o baile"
+    cooldown_seconds: 120
+
+  - name: person_down_after_fight
+    title: "Persona en el suelo tras una posible pelea"
+    category: "Agresión"
+    requires: "Servicio behavior-detector (docker compose --profile behavior) con el modelo COCO de personas"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, tienda, negocio]
+    when:
+      source: behavior
+      event_type: person_down
+      recent_event:
+        within_seconds: 180
+        match:
+          - {source: behavior, event_type: fight}
+    severity: high
+    description: "Persona en el suelo en una cámara donde hubo una posible pelea en los últimos 3 minutos"
+    cooldown_seconds: 120
+
+  - name: person_down
+    title: "Persona en el suelo"
+    category: "Personas"
+    requires: "Servicio behavior-detector (docker compose --profile behavior) con el modelo COCO de personas. Quien duerme o se sienta en el piso también lo dispara"
+    profiles: [centro_educativo, cooperativa_banco, tienda, negocio, casa_habitacion]
+    when:
+      source: behavior
+      event_type: person_down
+    severity: medium
+    description: "Persona en el suelo por más de 20 segundos (caída, desmayo o agresión) — verifica"
+    cooldown_seconds: 300
+
+  - name: atm_close_pair
+    title: "Dos personas juntas en el cajero por tiempo prolongado"
+    category: "Personas"
+    requires: "Servicio behavior-detector (docker compose --profile behavior) con el modelo COCO de personas, con la cámara del cajero en BEHAVIOR_CLOSE_PAIR_CAMERAS"
+    profiles: [cooperativa_banco]
+    when:
+      source: behavior
+      event_type: close_pair
+    severity: medium
+    description: "Dos personas juntas frente al cajero por más de 30 segundos — verifica: puede ser un acompañante o una coacción"
+    cooldown_seconds: 300
+
+  - name: door_opened_after_hours
+    title: "Puerta abierta fuera del horario de operación"
+    category: "Alarmas físicas"
+    requires: "Servicio zigbee-bridge con Zigbee2MQTT y sensores emparejados (docker compose --profile zigbee; docs/alarmas-fisicas.md) y el horario de operación configurado (pantalla Reglas de alerta): sin él esta regla no dispara"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, tienda, negocio]
+    when:
+      source: physical
+      event_type: door_opened
+      outside_schedule: operating_hours
+    severity: high
+    description: "Se abrió una puerta fuera del horario de operación"
+    cooldown_seconds: 300
+
+  - name: door_left_open
+    title: "Puerta abierta por demasiado tiempo"
+    category: "Alarmas físicas"
+    requires: "Servicio zigbee-bridge con Zigbee2MQTT y sensores emparejados (docker compose --profile zigbee; docs/alarmas-fisicas.md); el tiempo se define por puerta (left_open_seconds)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: physical
+      event_type: door_left_open
+    severity: medium
+    description: "Una puerta lleva demasiado tiempo abierta (salida de emergencia, bóveda o bodega)"
+    cooldown_seconds: 600
+
+  - name: sensor_offline
+    title: "Sensor o botón físico sin señal"
+    category: "Alarmas físicas"
+    requires: "Servicio zigbee-bridge con Zigbee2MQTT y sensores emparejados (docker compose --profile zigbee; docs/alarmas-fisicas.md). Los sensores a batería tardan hasta 25 h en darse por caídos (valor por defecto de Zigbee2MQTT)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: physical
+      event_type: sensor_offline
+    severity: medium
+    description: "Un sensor, botón o sirena dejó de reportar (o el coordinador Zigbee está caído): esa alarma física no funciona hasta revisarla"
+    cooldown_seconds: 3600
+
+  - name: sensor_battery_low
+    title: "Batería baja en un sensor o botón"
+    category: "Alarmas físicas"
+    requires: "Servicio zigbee-bridge con Zigbee2MQTT y sensores emparejados (docker compose --profile zigbee; docs/alarmas-fisicas.md)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: physical
+      event_type: sensor_battery_low
+    severity: low
+    description: "Batería baja en un sensor, botón o sirena: cámbiala antes de que deje de funcionar"
+    cooldown_seconds: 3600
+
+  - name: face_covered
+    title: "Rostro cubierto"
+    category: "Personas"
+    requires: "Servicio face-cover-detector con un modelo entrenado (docker compose --profile face-cover), cámara cercana al rostro (cajero, mostrador) y la política del sitio sobre qué se considera 'cubierto'"
+    profiles: [cooperativa_banco, tienda, negocio]
+    when:
+      source: face_cover
+      event_type: face_covered
+    severity: medium
+    description: "Persona con el rostro cubierto (pasamontañas, casco integral u otra clase configurada) — verifica en vivo, no implica delito"
+    cooldown_seconds: 300
+
+  - name: fire_detected
+    title: "Fuego detectado"
+    category: "Incendio"
+    requires: "Servicio fire-smoke-detector con un modelo entrenado (docker compose --profile fire-smoke). Apoyo a la alarma de incendios, no la sustituye"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio, otro]
+    when:
+      source: fire_smoke
+      event_type: fire
+    severity: critical
+    description: "Posible fuego detectado por cámara — verifica de inmediato"
+    cooldown_seconds: 60
+
+  - name: smoke_detected
+    title: "Humo detectado"
+    category: "Incendio"
+    requires: "Servicio fire-smoke-detector con un modelo entrenado (docker compose --profile fire-smoke). Apoyo a la alarma de incendios, no la sustituye"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: fire_smoke
+      event_type: smoke
+    severity: high
+    description: "Posible humo detectado por cámara — verifica en sitio"
+    cooldown_seconds: 120
+
+  - name: camera_covered
+    title: "Cámara tapada u obstruida"
+    category: "Cámaras"
+    requires: "Servicio camera-tamper-detector con cámaras configuradas (docker compose --profile camera-tamper)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: camera_tamper
+      event_type: camera_covered
+    severity: high
+    description: "Cámara tapada u obstruida (posible sabotaje)"
+    cooldown_seconds: 900
+
+  - name: camera_moved
+    title: "Cámara movida o redirigida"
+    category: "Cámaras"
+    requires: "Servicio camera-tamper-detector con cámaras configuradas (docker compose --profile camera-tamper)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: camera_tamper
+      event_type: camera_moved
+    severity: high
+    description: "Cámara movida o redirigida (posible sabotaje)"
+    cooldown_seconds: 900
+
+  - name: camera_defocused
+    title: "Cámara desenfocada"
+    category: "Cámaras"
+    requires: "Servicio camera-tamper-detector con cámaras configuradas (docker compose --profile camera-tamper)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: camera_tamper
+      event_type: camera_defocused
+    severity: medium
+    description: "Cámara desenfocada (lente tapado, sucio o manipulado; también puede ser niebla o lluvia)"
+    cooldown_seconds: 900
+
+  - name: camera_no_signal
+    title: "Cámara sin señal"
+    category: "Cámaras"
+    requires: "Servicio camera-tamper-detector con cámaras configuradas (docker compose --profile camera-tamper)"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
+    when:
+      source: camera_tamper
+      event_type: camera_no_signal
+    severity: medium
+    description: "Cámara sin señal (cable cortado, apagada o red caída)"
+    cooldown_seconds: 900
+
   - name: audio_risk_high
+    title: "Audio de riesgo (alto)"
+    category: "Audio"
+    requires: "Servicio audio-risk y micrófono en la cámara"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, casa_habitacion, tienda, negocio]
     when:
       source: audio_risk
       min_risk_score: 0.7
@@ -59,7 +386,59 @@ rules:
     description: "Audio de riesgo detectado (palabras clave o sonido de alarma/disparo)"
     cooldown_seconds: 60
 
+  - name: capacity_exceeded
+    title: "Aforo excedido"
+    category: "Aforo y objetos"
+    requires: "Servicio occupancy-monitor con zonas configuradas"
+    profiles: [transporte_publico, centro_educativo, cooperativa_banco, tienda]
+    when:
+      source: occupancy_monitor
+      event_type: capacity_exceeded
+    severity: medium
+    description: "Aforo excedido en una zona monitoreada"
+    cooldown_seconds: 300
+
+  - name: queue_too_long
+    title: "Cola demasiado larga"
+    category: "Aforo y objetos"
+    requires: "Servicio occupancy-monitor con zonas de cola (QUEUE_ZONES) y una zona de Frigate con loitering_time (docs/aforo-y-flota.md)"
+    profiles: [transporte_publico, cooperativa_banco, tienda, negocio]
+    when:
+      source: occupancy_monitor
+      event_type: queue_length
+    severity: medium
+    description: "Cola demasiado larga en una zona de atención"
+    cooldown_seconds: 600
+
+  - name: wait_too_long
+    title: "Tiempo de espera excedido"
+    category: "Aforo y objetos"
+    requires: "Servicio occupancy-monitor con zonas de cola (QUEUE_ZONES) y una zona de Frigate con loitering_time (docs/aforo-y-flota.md)"
+    profiles: [transporte_publico, cooperativa_banco, tienda, negocio]
+    when:
+      source: occupancy_monitor
+      event_type: queue_wait
+    severity: medium
+    description: "Una persona lleva demasiado tiempo esperando en una zona de atención"
+    cooldown_seconds: 600
+
+  - name: abandoned_object
+    title: "Objeto abandonado"
+    category: "Aforo y objetos"
+    requires: "Servicio abandoned-object-detector con cámaras configuradas"
+    profiles: [transporte_publico, cooperativa_banco]
+    when:
+      source: abandoned_object
+      event_type: abandoned_object
+    severity: high
+    description: "Objeto abandonado detectado (bulto/maleta sin persona cerca por tiempo prolongado)"
+    cooldown_seconds: 120
+
   - name: audio_risk_medium
+    title: "Audio de riesgo (posible)"
+    category: "Audio"
+    requires: "Servicio audio-risk y micrófono en la cámara"
+    profiles: [transporte_publico, cooperativa_banco]
     when:
       source: audio_risk
       min_risk_score: 0.4

@@ -1,0 +1,52 @@
+# Dispositivos Zigbee que zigbee-bridge vigila. Copia este archivo a zigbee/devices.yml y cámbialo por tus
+# dispositivos. Los NOMBRES son el "friendly_name" que les diste al emparejarlos en Zigbee2MQTT (interfaz web
+# de Zigbee2MQTT, http://localhost:8080 en la PC del sistema). Si un nombre no coincide, el dispositivo se ignora
+# en silencio, así que después de configurarlo PRUEBA cada botón y cada puerta (docs/alarmas-fisicas.md §Pruebas).
+#
+# Un dispositivo mal descrito (tipo desconocido, clave con error tipográfico, sirena sin 'turn_on') hace que el
+# servicio NO arranque y lo diga en el log: es a propósito, para no descubrir un botón muerto en una emergencia.
+
+devices:
+  # --- Botón de pánico (Nedis ZBPB10BK, Tuya SOS TS0215A, Climax...) ---
+  # Dispara la MISMA alerta crítica "panic_button" que el botón del dashboard (no se puede desactivar).
+  boton_cajero:
+    type: panic
+    camera: cajero_1            # cámara que cubre el lugar: la alerta la muestra con su clip (opcional)
+    location: "Cajero 1"
+    # actions: acciones que cuentan como pánico. Por defecto: emergency, panic, hold.
+    # Un toque suelto ("single") NO cuenta por defecto: es demasiado fácil de activar por accidente.
+    # Si tu botón solo manda "single", añádelo: actions: [single, emergency]
+
+  # --- Contacto de puerta / ventana (Aqara, Sonoff SNZB-04, Tuya...) ---
+  puerta_bodega:
+    type: door
+    camera: bodega
+    location: "Bodega"
+    left_open_seconds: 120      # avisa si sigue abierta tras 2 min (0 = sin aviso). Por defecto 300.
+    battery_low_percent: 20     # por defecto 15
+
+  # --- Sirena (Heiman HS2WD-E, Tuya, Aqara...) ---
+  # El JSON de encendido VARÍA según el modelo: mira la página de tu sirena en https://www.zigbee2mqtt.io/devices
+  # (sección "Exposes" -> warning). Los valores de abajo son los de una sirena tipo Heiman; verifícalos con la tuya
+  # publicando a mano en zigbee2mqtt/sirena_hall/set antes de fiarte de ellos.
+  sirena_hall:
+    type: siren
+    location: "Hall"
+    turn_on:            # (no 'on': YAML lo lee como verdadero/falso)
+      warning:
+        duration: 30
+        mode: emergency
+        strobe: true
+    turn_off:
+      warning:
+        duration: 0
+        mode: stop
+        strobe: false
+
+# Cuándo suena la sirena. POR DEFECTO SOLO CON FUEGO: una sirena fuerte ante un arma o un robo puede escalar
+# la violencia; esos casos se atienden en silencio. Añade reglas solo si el cliente lo decide (docs/alarmas-fisicas.md).
+siren:
+  on_rules: [fire_detected]     # nombres de reglas de alert-orchestrator/app/rules/rules.yml (ej. smoke_detected)
+  cooldown_seconds: 120         # no vuelve a sonar antes de este tiempo
+
+# base_topic: zigbee2mqtt       # solo si cambiaste mqtt.base_topic en Zigbee2MQTT

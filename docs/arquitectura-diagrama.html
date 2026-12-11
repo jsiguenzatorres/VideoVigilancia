@@ -1,0 +1,486 @@
+<meta charset="utf-8">
+<title>Arquitectura de Vigilancia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #eef1f4;
+    --surface: #ffffff;
+    --ink: #10161f;
+    --ink-soft: #4b5768;
+    --ink-faint: #7c8798;
+    --line: #ccd3dc;
+    --line-strong: #98a3b3;
+
+    --z-input-fill: #e7ebf0;
+    --z-bus-fill: #d8f0f2;
+    --z-detect-fill: #dde7fb;
+    --z-core-fill: #fce3bd;
+    --z-store-fill: #dcf1e6;
+    --z-notify-fill: #fdead0;
+    --z-backup-fill: #eae7f2;
+
+    --accent: #b45309;
+    --accent-2: #0e7490;
+
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0b1220;
+      --surface: #121b2b;
+      --ink: #e7ecf3;
+      --ink-soft: #a7b3c4;
+      --ink-faint: #74839a;
+      --line: #263349;
+      --line-strong: #445372;
+
+      --z-input-fill: #1b2634;
+      --z-bus-fill: #0f333a;
+      --z-detect-fill: #16273f;
+      --z-core-fill: #3a2a12;
+      --z-store-fill: #113228;
+      --z-notify-fill: #3a2a12;
+      --z-backup-fill: #241f33;
+
+      --accent: #f0a94e;
+      --accent-2: #35c6dd;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #0b1220;
+    --surface: #121b2b;
+    --ink: #e7ecf3;
+    --ink-soft: #a7b3c4;
+    --ink-faint: #74839a;
+    --line: #263349;
+    --line-strong: #445372;
+
+    --z-input-fill: #1b2634;
+    --z-bus-fill: #0f333a;
+    --z-detect-fill: #16273f;
+    --z-core-fill: #3a2a12;
+    --z-store-fill: #113228;
+    --z-notify-fill: #3a2a12;
+    --z-backup-fill: #241f33;
+
+    --accent: #f0a94e;
+    --accent-2: #35c6dd;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    margin: 0;
+    padding: 0 24px 80px;
+    display: flex;
+    justify-content: center;
+  }
+
+  main {
+    width: 100%;
+    max-width: 1180px;
+    padding-top: 56px;
+  }
+
+  .eyebrow {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-2);
+    margin: 0 0 14px;
+  }
+
+  h1 {
+    font-size: clamp(28px, 4vw, 40px);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0 0 18px;
+    text-wrap: balance;
+    max-width: 20ch;
+  }
+
+  .lede {
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    max-width: 66ch;
+    margin: 0 0 48px;
+  }
+
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  figure {
+    margin: 0 0 20px;
+    padding: 28px 20px 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  figure .diagram-scroll {
+    overflow-x: auto;
+  }
+
+  svg.diagram {
+    display: block;
+    width: 100%;
+    max-width: 1300px;
+    height: auto;
+    margin: 0 auto;
+    min-width: 880px;
+  }
+
+  figcaption {
+    font-size: 13.5px;
+    color: var(--ink-faint);
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    line-height: 1.55;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    margin: 0 0 56px;
+    padding: 16px 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .legend-item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+  .legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid var(--line-strong);
+    flex-shrink: 0;
+  }
+
+  .legend-line {
+    width: 22px;
+    height: 0;
+    border-top: 2px solid var(--ink-soft);
+    flex-shrink: 0;
+  }
+  .legend-line.dashed { border-top-style: dashed; }
+
+  .sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 28px;
+    margin-bottom: 8px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px 22px 24px;
+  }
+
+  .card .tag {
+    display: inline-block;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+
+  .tag.core { background: var(--z-core-fill); color: var(--accent); }
+  .tag.detect { background: var(--z-detect-fill); color: var(--accent-2); }
+  .tag.bus { background: var(--z-bus-fill); color: var(--accent-2); }
+  .tag.store { background: var(--z-store-fill); color: #15803d; }
+  .tag.out { background: var(--z-notify-fill); color: var(--accent); }
+
+  .card h2 {
+    font-size: 16.5px;
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+
+  .card p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    margin: 0;
+  }
+
+  .card code {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    padding: 1px 5px;
+    border-radius: 5px;
+    color: var(--ink);
+  }
+
+  svg text { fill: var(--ink); font-family: "IBM Plex Sans", system-ui, sans-serif; }
+  svg .mono { font-family: "IBM Plex Mono", monospace; }
+  svg .soft { fill: var(--ink-faint); }
+  svg .soft2 { fill: var(--ink-soft); }
+  svg .stroke { stroke: var(--line-strong); }
+  svg .arrow { stroke: var(--ink-soft); fill: none; stroke-width: 1.6; }
+  svg .arrow-accent { stroke: var(--accent); fill: none; stroke-width: 1.8; }
+  svg .arrow-dashed { stroke: var(--ink-faint); fill: none; stroke-width: 1.6; stroke-dasharray: 6 5; }
+</style>
+
+<main>
+  <p class="eyebrow">Sistema de Videovigilancia con IA</p>
+  <h1>Cómo se conecta todo</h1>
+  <p class="lede">
+    Quince piezas, un solo principio: <strong>Frigate y Mosquitto hacen el trabajo pesado sin que se les
+    toque una línea de código</strong>; todo lo propio se conecta alrededor por MQTT, con
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:0.9em">alert-orchestrator</code> como el único
+    punto que decide qué se convierte en una alerta.
+  </p>
+
+  <figure>
+    <div class="diagram-scroll">
+      <svg class="diagram" viewBox="0 0 1300 1060" role="img" aria-label="Diagrama de arquitectura: cámaras IP alimentan a Frigate, que publica en el bus MQTT Mosquitto; cuatro detectores propios leen ese bus (y el stream de video para dos de ellos) y publican de vuelta; alert-orchestrator consume todo el bus, evalúa reglas, y reparte hacia notificaciones, Postgres (de donde cuelgan api-backend y el dashboard) y el respaldo a Google Drive.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--ink-soft)"></path>
+          </marker>
+          <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+          </marker>
+          <marker id="arrow-faint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--ink-faint)"></path>
+          </marker>
+        </defs>
+
+        <!-- Cámaras -->
+        <rect x="520" y="30" width="260" height="70" rx="10" class="stroke" fill="var(--z-input-fill)"></rect>
+        <text x="650" y="60" text-anchor="middle" font-size="15" font-weight="600">Cámaras IP</text>
+        <text x="650" y="80" text-anchor="middle" font-size="11.5" class="soft2">RTSP / ONVIF</text>
+
+        <line x1="650" y1="100" x2="650" y2="147" class="arrow" marker-end="url(#arrow)"></line>
+        <text x="660" y="128" font-size="10.5" class="mono soft">RTSP</text>
+
+        <!-- Frigate -->
+        <rect x="380" y="150" width="420" height="110" rx="10" class="stroke" fill="var(--z-input-fill)"></rect>
+        <text x="590" y="177" text-anchor="middle" font-size="16" font-weight="700">Frigate</text>
+        <text x="590" y="197" text-anchor="middle" font-size="11" class="soft2">NVR + go2rtc — objetos · LPR · rostros · audio (YAMNet)</text>
+        <text x="590" y="213" text-anchor="middle" font-size="11" class="soft2">review.genai → nivel de amenaza 0/1/2</text>
+        <text x="590" y="232" text-anchor="middle" font-size="10" class="soft">imagen oficial MIT, sin fork</text>
+
+        <!-- Ollama -->
+        <rect x="850" y="172" width="220" height="66" rx="10" class="stroke" fill="var(--z-input-fill)" stroke-dasharray="3 3"></rect>
+        <text x="960" y="198" text-anchor="middle" font-size="13" font-weight="600">Ollama</text>
+        <text x="960" y="216" text-anchor="middle" font-size="10.5" class="soft2">llava:7b — GenAI local</text>
+        <line x1="800" y1="205" x2="847" y2="205" class="arrow" marker-end="url(#arrow)"></line>
+
+        <!-- Frigate -> Hub -->
+        <line x1="590" y1="260" x2="590" y2="298" class="arrow" marker-end="url(#arrow)"></line>
+        <text x="600" y="282" font-size="10.5" class="mono soft">frigate/events · reviews · stats</text>
+
+        <!-- go2rtc dashed to weapon-detector -->
+        <path d="M 400,260 L 40,260 L 40,443 L 98,443" class="arrow-dashed" marker-end="url(#arrow-faint)"></path>
+        <text x="46" y="253" font-size="10" class="soft" font-style="italic">go2rtc (video RTSP, sin pasar por MQTT)</text>
+
+        <!-- go2rtc dashed to abandoned-object-detector -->
+        <path d="M 780,260 L 1242,260 L 1242,443 L 1202,443" class="arrow-dashed" marker-end="url(#arrow-faint)"></path>
+
+        <!-- MQTT Hub -->
+        <rect x="120" y="300" width="1060" height="70" rx="16" class="stroke" fill="var(--z-bus-fill)" stroke-width="1.4"></rect>
+        <text x="650" y="330" text-anchor="middle" font-size="16" font-weight="700">Mosquitto — bus de eventos</text>
+        <text x="650" y="350" text-anchor="middle" font-size="11" class="soft2">autenticado (password_file) · frigate/* solo lectura · vigilancia/* propio</text>
+
+        <!-- Detector row connectors (paired) -->
+        <!-- weapon-detector cx=230 -->
+        <line x1="224" y1="370" x2="224" y2="399" class="arrow" marker-end="url(#arrow)"></line>
+        <line x1="236" y1="399" x2="236" y2="370" class="arrow" marker-end="url(#arrow)"></line>
+        <!-- audio-risk cx=510 -->
+        <line x1="504" y1="370" x2="504" y2="399" class="arrow" marker-end="url(#arrow)"></line>
+        <line x1="516" y1="399" x2="516" y2="370" class="arrow" marker-end="url(#arrow)"></line>
+        <!-- occupancy-monitor cx=790 -->
+        <line x1="784" y1="370" x2="784" y2="399" class="arrow" marker-end="url(#arrow)"></line>
+        <line x1="796" y1="399" x2="796" y2="370" class="arrow" marker-end="url(#arrow)"></line>
+        <!-- abandoned-object cx=1070 -->
+        <line x1="1064" y1="370" x2="1064" y2="399" class="arrow" marker-end="url(#arrow)"></line>
+        <line x1="1076" y1="399" x2="1076" y2="370" class="arrow" marker-end="url(#arrow)"></line>
+        <text x="248" y="392" font-size="9.5" class="mono soft">↓consume ↑publica</text>
+
+        <!-- Detector boxes -->
+        <rect x="100" y="400" width="260" height="90" rx="10" class="stroke" fill="var(--z-detect-fill)"></rect>
+        <text x="230" y="424" text-anchor="middle" font-size="13" font-weight="600">weapon-detector</text>
+        <text x="230" y="442" text-anchor="middle" font-size="10" class="soft2">YOLOX-ONNX sobre el stream</text>
+        <text x="230" y="457" text-anchor="middle" font-size="10" class="soft2">Apache-2.0 (no Ultralytics/AGPL)</text>
+        <text x="230" y="475" text-anchor="middle" font-size="9.5" class="mono soft">→ vigilancia/weapon-detector/*</text>
+
+        <rect x="380" y="400" width="260" height="90" rx="10" class="stroke" fill="var(--z-detect-fill)"></rect>
+        <text x="510" y="424" text-anchor="middle" font-size="13" font-weight="600">audio-risk</text>
+        <text x="510" y="442" text-anchor="middle" font-size="10" class="soft2">palabras clave ES sobre</text>
+        <text x="510" y="457" text-anchor="middle" font-size="10" class="soft2">transcripción bajo demanda</text>
+        <text x="510" y="475" text-anchor="middle" font-size="9.5" class="mono soft">→ vigilancia/audio-risk/*</text>
+
+        <rect x="660" y="400" width="260" height="90" rx="10" class="stroke" fill="var(--z-detect-fill)"></rect>
+        <text x="790" y="424" text-anchor="middle" font-size="13" font-weight="600">occupancy-monitor</text>
+        <text x="790" y="442" text-anchor="middle" font-size="10" class="soft2">aforo por zona — sin modelo</text>
+        <text x="790" y="457" text-anchor="middle" font-size="10" class="soft2">propio, reusa conteo de Frigate</text>
+        <text x="790" y="475" text-anchor="middle" font-size="9.5" class="mono soft">opcional · --profile occupancy</text>
+
+        <rect x="940" y="400" width="260" height="90" rx="10" class="stroke" fill="var(--z-detect-fill)"></rect>
+        <text x="1070" y="424" text-anchor="middle" font-size="13" font-weight="600">abandoned-object</text>
+        <text x="1070" y="442" text-anchor="middle" font-size="10" class="soft2">tracking por centroide,</text>
+        <text x="1070" y="457" text-anchor="middle" font-size="10" class="soft2">bulto sin persona cerca</text>
+        <text x="1070" y="475" text-anchor="middle" font-size="9.5" class="mono soft">opcional · --profile abandoned-object</text>
+
+        <!-- Hub <-> alert-orchestrator (right margin pair) -->
+        <path d="M 1180,335 L 1225,335 L 1225,630 L 842,630" class="arrow" marker-end="url(#arrow)"></path>
+        <path d="M 842,650 L 1245,650 L 1245,350 L 1180,350" class="arrow-accent" marker-end="url(#arrow-accent)"></path>
+        <text x="1188" y="490" font-size="9.5" class="mono soft" transform="rotate(90 1188 490)">consume frigate/* + vigilancia/* (todas las reglas)</text>
+        <text x="1257" y="500" font-size="9.5" class="mono" fill="var(--accent)" transform="rotate(90 1257 500)">publica vigilancia/alert-orchestrator/alerts</text>
+
+        <!-- alert-orchestrator -->
+        <rect x="460" y="560" width="380" height="140" rx="14" class="stroke" fill="var(--z-core-fill)" stroke-width="2"></rect>
+        <text x="650" y="596" text-anchor="middle" font-size="17" font-weight="700">alert-orchestrator</text>
+        <text x="650" y="618" text-anchor="middle" font-size="11" class="soft2">motor de reglas (12) + cooldown por cámara</text>
+        <text x="650" y="636" text-anchor="middle" font-size="11" class="soft2">watchdog · control de flota · panic button</text>
+        <text x="650" y="654" text-anchor="middle" font-size="10.5" class="soft2">4 notificadores: Telegram / Email / Webhook / Home Assistant</text>
+        <text x="650" y="680" text-anchor="middle" font-size="10" class="soft" font-style="italic">único servicio que decide QUÉ se convierte en alerta</text>
+
+        <!-- alert-orchestrator -> Notificaciones -->
+        <path d="M 500,700 L 300,719" class="arrow" marker-end="url(#arrow)"></path>
+        <text x="360" y="705" font-size="9.5" class="mono soft">según severidad</text>
+
+        <!-- alert-orchestrator -> Postgres -->
+        <line x1="650" y1="700" x2="650" y2="719" class="arrow" marker-end="url(#arrow)"></line>
+
+        <!-- alert-orchestrator -> Respaldo -->
+        <path d="M 800,700 L 1010,719" class="arrow" marker-end="url(#arrow)"></path>
+        <text x="855" y="706" font-size="9.5" class="mono soft">dispara backup</text>
+
+        <!-- Notificaciones cluster -->
+        <rect x="40" y="720" width="340" height="190" rx="14" class="stroke" fill="none" stroke-dasharray="5 4"></rect>
+        <text x="58" y="742" font-size="12" font-weight="600" fill="var(--accent)">Notificaciones</text>
+        <rect x="60" y="752" width="150" height="38" rx="8" class="stroke" fill="var(--z-notify-fill)"></rect>
+        <text x="135" y="775" text-anchor="middle" font-size="11.5">Telegram</text>
+        <rect x="230" y="752" width="130" height="38" rx="8" class="stroke" fill="var(--z-notify-fill)"></rect>
+        <text x="295" y="775" text-anchor="middle" font-size="11.5">Email</text>
+        <rect x="60" y="800" width="150" height="38" rx="8" class="stroke" fill="var(--z-notify-fill)"></rect>
+        <text x="135" y="823" text-anchor="middle" font-size="11.5">Webhook</text>
+        <rect x="230" y="800" width="130" height="38" rx="8" class="stroke" fill="var(--z-notify-fill)"></rect>
+        <text x="295" y="817" text-anchor="middle" font-size="10.5">Home</text>
+        <text x="295" y="829" text-anchor="middle" font-size="10.5">Assistant</text>
+        <rect x="130" y="854" width="160" height="38" rx="8" class="stroke" fill="var(--z-notify-fill)"></rect>
+        <text x="210" y="873" text-anchor="middle" font-size="10.5">Web Push (VAPID)</text>
+        <text x="210" y="885" text-anchor="middle" font-size="9" class="soft">al navegador, sin terceros</text>
+
+        <!-- Postgres -->
+        <rect x="500" y="720" width="300" height="80" rx="10" class="stroke" fill="var(--z-store-fill)"></rect>
+        <text x="650" y="746" text-anchor="middle" font-size="14" font-weight="600">Postgres</text>
+        <text x="650" y="765" text-anchor="middle" font-size="10" class="soft2">events · alerts · users · fleet</text>
+        <text x="650" y="780" text-anchor="middle" font-size="10" class="soft2">aforo · bitácora de incidentes</text>
+
+        <line x1="650" y1="800" x2="650" y2="849" class="arrow" marker-end="url(#arrow)"></line>
+        <text x="660" y="828" font-size="9.5" class="mono soft">lee / escribe</text>
+
+        <!-- api-backend -->
+        <rect x="500" y="850" width="300" height="70" rx="10" class="stroke" fill="var(--z-store-fill)"></rect>
+        <text x="650" y="878" text-anchor="middle" font-size="14" font-weight="600">api-backend</text>
+        <text x="650" y="896" text-anchor="middle" font-size="10" class="soft2">REST + RBAC + /ws/events</text>
+
+        <line x1="650" y1="920" x2="650" y2="959" class="arrow" marker-end="url(#arrow)"></line>
+        <text x="660" y="944" font-size="9.5" class="mono soft">REST + WebSocket</text>
+
+        <!-- frontend -->
+        <rect x="500" y="960" width="300" height="70" rx="10" class="stroke" fill="var(--z-store-fill)"></rect>
+        <text x="650" y="988" text-anchor="middle" font-size="14" font-weight="600">frontend</text>
+        <text x="650" y="1006" text-anchor="middle" font-size="10" class="soft2">dashboard — React Router + Tailwind</text>
+
+        <!-- Respaldo cluster -->
+        <rect x="880" y="720" width="340" height="190" rx="14" class="stroke" fill="none" stroke-dasharray="5 4"></rect>
+        <text x="898" y="742" font-size="12" font-weight="600" fill="var(--ink-soft)">Respaldo</text>
+        <rect x="900" y="752" width="300" height="34" rx="8" class="stroke" fill="var(--z-backup-fill)"></rect>
+        <text x="1050" y="774" text-anchor="middle" font-size="11">gdrive-backup <tspan class="soft" font-size="9.5">(MQTT)</tspan></text>
+        <rect x="900" y="796" width="300" height="34" rx="8" class="stroke" fill="var(--z-backup-fill)"></rect>
+        <text x="1050" y="818" text-anchor="middle" font-size="11">gdrive-continuous-sync <tspan class="soft" font-size="9.5">(cada 15min)</tspan></text>
+        <rect x="900" y="840" width="300" height="34" rx="8" class="stroke" fill="var(--z-backup-fill)"></rect>
+        <text x="1050" y="862" text-anchor="middle" font-size="11">postgres-backup <tspan class="soft" font-size="9.5">(diario)</tspan></text>
+
+        <line x1="990" y1="874" x2="1020" y2="959" class="arrow" marker-end="url(#arrow)"></line>
+        <line x1="1050" y1="874" x2="1055" y2="959" class="arrow" marker-end="url(#arrow)"></line>
+        <line x1="1110" y1="874" x2="1090" y2="959" class="arrow" marker-end="url(#arrow)"></line>
+
+        <rect x="980" y="960" width="160" height="70" rx="10" class="stroke" fill="var(--z-backup-fill)"></rect>
+        <text x="1060" y="990" text-anchor="middle" font-size="13" font-weight="600">Google Drive</text>
+        <text x="1060" y="1008" text-anchor="middle" font-size="9.5" class="soft2">service account</text>
+      </svg>
+    </div>
+    <figcaption>
+      Las flechas de <code style="font-family:'IBM Plex Mono',monospace">alert-orchestrator</code> hacia Notificaciones/Postgres/Respaldo son el flujo lógico —
+      técnicamente pasan por Mosquitto igual que el resto del bus (<code style="font-family:'IBM Plex Mono',monospace">vigilancia/alert-orchestrator/alerts</code>).
+      <code style="font-family:'IBM Plex Mono',monospace">api-backend</code> se suscribe a ese mismo topic por su cuenta para alimentar <code style="font-family:'IBM Plex Mono',monospace">/ws/events</code> — no se dibujó una tercera línea cruzando el diagrama para no saturarlo.
+      <code style="font-family:'IBM Plex Mono',monospace">gdrive-continuous-sync</code> y <code style="font-family:'IBM Plex Mono',monospace">postgres-backup</code> no escuchan MQTT: corren en un loop de intervalo propio leyendo el volumen de Frigate / Postgres directamente.
+    </figcaption>
+  </figure>
+
+  <div class="legend">
+    <div class="legend-item"><span class="legend-line"></span> evento MQTT o llamada directa</div>
+    <div class="legend-item"><span class="legend-line dashed"></span> stream de video (RTSP / go2rtc)</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:var(--z-bus-fill)"></span> bus de mensajes</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:var(--z-detect-fill)"></span> detección propia</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:var(--z-core-fill)"></span> orquestación / decisión</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:var(--z-store-fill)"></span> persistencia · API · dashboard</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:var(--z-notify-fill)"></span> salida (notificación / respaldo)</div>
+  </div>
+
+  <div class="sections">
+    <div class="card">
+      <span class="tag bus">bus de eventos</span>
+      <h2>Un solo broker, dos reglas de tráfico</h2>
+      <p>
+        <code>frigate/*</code> es de solo lectura para todo lo propio — nunca se publica ahí. Todo lo nuestro
+        vive bajo <code>vigilancia/&lt;servicio&gt;/*</code>. Mosquitto exige contraseña
+        (<code>scripts/generate_mqtt_credentials.py</code>) — antes cualquiera en la red podía inyectar una
+        alerta de "arma detectada" falsa publicando directo al topic.
+      </p>
+    </div>
+    <div class="card">
+      <span class="tag detect">detección propia</span>
+      <h2>Por qué 4 servicios y no uno</h2>
+      <p>
+        Frigate solo corre un modelo de objetos a la vez, así que <code>weapon-detector</code> y
+        <code>abandoned-object</code> leen el video aparte. <code>weapon-detector</code> usa YOLOX
+        (Apache-2.0) en vez de Ultralytics YOLOv8 — su AGPL-3.0 exige abrir todo este repo o pagar una
+        licencia Enterprise, incluso para uso puramente interno.
+      </p>
+    </div>
+    <div class="card">
+      <span class="tag core">orquestación</span>
+      <h2>El watchdog reusa lo que ya existía</h2>
+      <p>
+        Cada detector ya publicaba un Last Will (<code>vigilancia/&lt;servicio&gt;/status</code>) al morir —
+        nadie lo escuchaba. Ahora <code>alert-orchestrator</code> lo suscribe y lo trata como una alerta más
+        (<code>service_offline</code>), sin un pipeline nuevo. El botón de pánico y el control de flota por
+        andén funcionan igual: eventos sintéticos sobre el mismo motor de 12 reglas.
+      </p>
+    </div>
+    <div class="card">
+      <span class="tag store">salidas</span>
+      <h2>Tres caminos, un solo origen de verdad</h2>
+      <p>
+        Cada alerta se reparte a canales según severidad, se escribe en Postgres (de donde cuelgan la API y
+        el dashboard en vivo por WebSocket), y — si supera el umbral configurado — dispara el respaldo del
+        clip a Drive. <code>api-backend</code> se niega a arrancar con un <code>JWT_SECRET</code> por defecto.
+      </p>
+    </div>
+  </div>
+</main>

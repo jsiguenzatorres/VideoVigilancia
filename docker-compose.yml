@@ -6,6 +6,7 @@ networks:
 
 volumes:
   postgres_data:
+  postgres_backups:
   ollama_data:
   frigate_media:
   mosquitto_data:
@@ -19,7 +20,10 @@ services:
     ports:
       - "1883:1883"
     volumes:
-      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      # Directorio completo (no solo mosquitto.conf) para que también se
+      # monte el archivo "passwd" generado con
+      # scripts/generate_mqtt_credentials.py — ver docs/seguridad.md.
+      - ./mosquitto/config:/mosquitto/config:ro
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
     networks: [vigilancia_net]
@@ -68,6 +72,12 @@ services:
       - "8555:8555/udp"
     environment:
       FRIGATE_RTSP_PASSWORD: ${FRIGATE_RTSP_PASSWORD}
+      # Frigate solo sustituye env vars con prefijo FRIGATE_ dentro de su
+      # config.yml (ver frigate/config/config.*.yml, bloque mqtt) — por eso
+      # se remapean aquí desde las mismas MQTT_USERNAME/MQTT_PASSWORD que
+      # usa el resto de servicios.
+      FRIGATE_MQTT_USER: ${MQTT_USERNAME}
+      FRIGATE_MQTT_PASSWORD: ${MQTT_PASSWORD}
     depends_on:
       - mosquitto
     networks: [vigilancia_net]
@@ -137,6 +147,28 @@ services:
       - frigate
     networks: [vigilancia_net]
 
+  postgres-backup:
+    build: ./services/postgres-backup
+    container_name: postgres-backup
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-vigilancia}
+      POSTGRES_USER: ${POSTGRES_USER:-vigilancia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_BACKUP_INTERVAL_SECONDS: ${POSTGRES_BACKUP_INTERVAL_SECONDS:-86400}
+      POSTGRES_BACKUP_RETENTION_DAYS: ${POSTGRES_BACKUP_RETENTION_DAYS:-14}
+      GDRIVE_ROOT_FOLDER_NAME: ${GDRIVE_ROOT_FOLDER_NAME:-Videovigilancia}
+    volumes:
+      - postgres_backups:/backups
+      # Mismas credenciales de gdrive-backup, opcional (ver entrypoint.sh) —
+      # si el archivo no existe, el sync a Drive simplemente se omite.
+      - ./services/gdrive-backup/secrets:/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [vigilancia_net]
+
   audio-risk:
     build:
       context: ./services
@@ -146,6 +178,141 @@ services:
     env_file: .env
     depends_on:
       - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  occupancy-monitor:
+    build:
+      context: ./services
+      dockerfile: occupancy-monitor/Dockerfile
+    container_name: occupancy-monitor
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["occupancy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    networks: [vigilancia_net]
+
+  abandoned-object-detector:
+    build:
+      context: ./services
+      dockerfile: abandoned-object-detector/Dockerfile
+    container_name: abandoned-object-detector
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["abandoned-object"]
+    volumes:
+      - frigate_media:/media/frigate
+      - ./services/abandoned-object-detector/models:/app/models:ro
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  camera-tamper-detector:
+    build:
+      context: ./services
+      dockerfile: camera-tamper-detector/Dockerfile
+    container_name: camera-tamper-detector
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["camera-tamper"]
+    volumes:
+      - frigate_media:/media/frigate
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  fire-smoke-detector:
+    build:
+      context: ./services
+      dockerfile: fire-smoke-detector/Dockerfile
+    container_name: fire-smoke-detector
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["fire-smoke"]
+    volumes:
+      - frigate_media:/media/frigate
+      - ./services/fire-smoke-detector/models:/app/models:ro
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  face-cover-detector:
+    build:
+      context: ./services
+      dockerfile: face-cover-detector/Dockerfile
+    container_name: face-cover-detector
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["face-cover"]
+    volumes:
+      - frigate_media:/media/frigate
+      - ./services/face-cover-detector/models:/app/models:ro
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  behavior-detector:
+    build:
+      context: ./services
+      dockerfile: behavior-detector/Dockerfile
+    container_name: behavior-detector
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["behavior"]
+    volumes:
+      - frigate_media:/media/frigate
+      - ./services/behavior-detector/models:/app/models:ro
+    depends_on:
+      - frigate
+      - mosquitto
+    networks: [vigilancia_net]
+
+  # Alarmas físicas (botones de pánico, contactos de puerta, sirena) vía Zigbee2MQTT. Necesita un coordinador
+  # Zigbee: USB (Linux/Pi, con docker-compose.zigbee-usb.yml) o de red (tcp://, funciona también en Windows).
+  # Ver docs/alarmas-fisicas.md.
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:2.14.1
+    container_name: zigbee2mqtt
+    restart: unless-stopped
+    profiles: ["zigbee"]
+    environment:
+      TZ: ${TZ:-America/El_Salvador}
+      # Las variables ZIGBEE2MQTT_CONFIG_* pisan zigbee/z2m/configuration.yaml (que Zigbee2MQTT crea solo en el primer
+      # arranque con su asistente en http://localhost:8080; ver docs/alarmas-fisicas.md)
+      ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://mosquitto:1883
+      ZIGBEE2MQTT_CONFIG_MQTT_USER: ${MQTT_USERNAME}
+      ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${MQTT_PASSWORD}
+      ZIGBEE2MQTT_CONFIG_SERIAL_PORT: ${ZIGBEE_SERIAL_PORT}
+      # Sin disponibilidad activada Zigbee2MQTT no avisa cuando un sensor deja de reportar (regla sensor_offline)
+      ZIGBEE2MQTT_CONFIG_AVAILABILITY_ENABLED: "true"
+      ZIGBEE2MQTT_CONFIG_FRONTEND_HOST: 0.0.0.0  # dentro del contenedor; hacia afuera solo 127.0.0.1 (abajo)
+    volumes:
+      - ./zigbee/z2m:/app/data
+    ports:
+      - "127.0.0.1:8080:8080"  # interfaz web de Zigbee2MQTT (emparejar dispositivos): solo desde esta PC
+    depends_on:
+      - mosquitto
+    networks: [vigilancia_net]
+
+  zigbee-bridge:
+    build:
+      context: ./services
+      dockerfile: zigbee-bridge/Dockerfile
+    container_name: zigbee-bridge
+    restart: unless-stopped
+    env_file: .env
+    profiles: ["zigbee"]
+    volumes:
+      - ./zigbee:/config:ro
+    depends_on:
       - mosquitto
     networks: [vigilancia_net]
 

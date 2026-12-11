@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Numeric, SmallInteger, String, create_engine
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, create_engine, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -21,6 +21,7 @@ class Camera(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     frigate_name: Mapped[str] = mapped_column(String(50), unique=True)
+    display_name: Mapped[str] = mapped_column(String(100))
 
 
 class Event(Base):
@@ -78,6 +79,73 @@ class KnownFace(Base):
     frigate_face_name: Mapped[str | None] = mapped_column(String(100), unique=True)
     category: Mapped[str] = mapped_column(String(20), default="known")
     active: Mapped[bool] = mapped_column(default=True)
+
+
+class User(Base):
+    """Solo se mapean las columnas que WebPushNotifier necesita leer
+    (services/api-backend/app/models.py tiene el mapeo completo)."""
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    is_active: Mapped[bool] = mapped_column(default=True)
+    push_subscription: Mapped[dict | None] = mapped_column(JSON)
+
+
+class AuthorizedFleet(Base):
+    """Placas autorizadas por andén/cámara (o global si camera_id es NULL) —
+    usado por rules/fleet.py para la regla `unauthorized_vehicle_in_bay`."""
+
+    __tablename__ = "authorized_fleet"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plate_text: Mapped[str] = mapped_column(String(15))
+    camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
+    active: Mapped[bool] = mapped_column(default=True)
+
+
+class AlertRule(Base):
+    """Catálogo + estado de cada regla (postgres/init/003_alert_rules_audit.sql).
+    alert-orchestrator sincroniza el catálogo desde rules.yml al arrancar; `enabled`
+    solo lo cambia api-backend (con su entrada en audit_log)."""
+
+    __tablename__ = "alert_rules"
+
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    title: Mapped[str] = mapped_column(String(150))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(50), default="General")
+    severity: Mapped[str] = mapped_column(String(20))
+    requires: Mapped[str | None] = mapped_column(Text)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    profiles: Mapped[list] = mapped_column(JSON, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    uses_operating_hours: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SiteProfile(Base):
+    __tablename__ = "site_profile"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    business_type: Mapped[str | None] = mapped_column(String(40))
+
+
+def get_or_create_camera_id(session: Session, frigate_name: str | None) -> int | None:
+    """Resuelve el id de `cameras` a partir del nombre usado en Frigate,
+    creando la fila si es la primera vez que se ve esa cámara (hoy no hay
+    ninguna sincronización automática entre frigate/config/*.yml y esta
+    tabla — ver TODO en services/api-backend/app/routers/cameras.py). Sin
+    esto, `events.camera_id` y las reglas de control de flota por cámara
+    (que necesitan ese id) no tienen nada a qué engancharse."""
+    if not frigate_name or frigate_name in {"unknown", "_system", "_general"}:
+        return None
+
+    camera = session.scalar(select(Camera).where(Camera.frigate_name == frigate_name))
+    if camera is None:
+        camera = Camera(frigate_name=frigate_name, display_name=frigate_name)
+        session.add(camera)
+        session.flush()
+    return camera.id
 
 
 _engine = None

@@ -1,0 +1,202 @@
+PROMPT PARA GEMINI — DISEÑO PROMOCIONAL DEL SISTEMA DE VIDEOVIGILANCIA CON IA
+==============================================================================
+
+CÓMO USARLO
+1. Rellena los 2 datos entre [CORCHETES] del BLOQUE 1 (nombre comercial y contacto). Si no tienes
+   nombre o logo todavía, déjalos como están: Gemini dejará el espacio limpio.
+2. Pega el BLOQUE 1 en Gemini (una conversación nueva). Espera su confirmación.
+3. Pega las piezas del BLOQUE 2 UNA POR UNA (una pieza por mensaje).
+4. Si el texto dentro de la imagen sale con faltas o deformado (pasa a menudo con los generadores de imagen),
+   pide: "Regenera esta pieza SIN texto, solo el fondo y los elementos gráficos" y pon los textos tú en Canva
+   o PowerPoint con la tipografía indicada. Los textos exactos están listos abajo para copiar.
+5. Revisa SIEMPRE el resultado contra la lista de "LO QUE NO SE PUEDE PROMETER" antes de publicar.
+
+
+==============================================================================
+BLOQUE 1 — BRIEF MAESTRO (pegar primero)
+==============================================================================
+
+Actúa como director de arte y estratega de marca senior, especializado en tecnología de seguridad
+para empresas e instituciones. Vas a crear piezas gráficas promocionales de nivel profesional
+(calidad de agencia, lista para publicar) para un producto B2B. Lee todo el brief y confirma
+en 3 líneas que lo entendiste antes de crear nada.
+
+PRODUCTO
+"Sistema de Videovigilancia con IA": una plataforma propia que se instala en la infraestructura del
+cliente y convierte un circuito cerrado de televisión (CCTV) en un sistema que observa, entiende y
+avisa. Usa siempre el término "CCTV (circuito cerrado)"; nunca "CCR". El nombre comercial es
+[NOMBRE COMERCIAL — si no hay uno, deja el espacio limpio para el logotipo; NO inventes un nombre ni un logo].
+Contacto para el cierre de cada pieza: [TELÉFONO / CORREO / WEB]. Si está vacío, deja un espacio limpio.
+
+IDEA CENTRAL (el hilo creativo de todas las piezas)
+"Tus cámaras ya graban. Ahora también avisan."
+Y su contrapeso de confianza: "La IA avisa. Una persona decide."
+El producto no reemplaza al personal de seguridad: le da ojos que no se cansan y evidencia protegida
+contra alteraciones.
+
+PÚBLICO Y TONO
+Gerentes de operaciones, jefes de seguridad, directores de colegios, gerentes de agencias de
+cooperativas y bancos, dueños de comercios y operadores de transporte público en Centroamérica
+(caso de referencia real: terminal de transporte urbano municipal, El Salvador). Español neutro
+latinoamericano, con tildes y ñ correctas. Tono: sobrio, seguro, humano, concreto. Nada de
+sensacionalismo, miedo ni jerga técnica vacía.
+
+FUNCIONES ESPECIALES (lo que hay que comunicar; usa solo estas, en orden de importancia visual)
+1. Avisa de lo importante, no de todo: alertas por tipo de negocio (transporte, colegio, cooperativa
+   o banco, tienda, casa). El cliente activa o apaga alertas y cada cambio queda registrado.
+2. Bitácora protegida: cada cambio y cada incidente se guarda en un registro encadenado; si alguien lo
+   altera, la alteración se detecta. Los informes se exportan con huella digital (SHA-256) para entregar a una autoridad.
+3. Amenazas y emergencias: detección de armas, fuego y humo, rostro cubierto en cajeros, posible pelea
+   o persona en el suelo — todas con verificación humana.
+4. Cámara protegida: avisa si alguien tapa, mueve, desenfoca o desconecta una cámara.
+5. Alarmas físicas: botón de pánico, puertas abiertas fuera de horario o demasiado tiempo, sirena.
+6. Operación: colas y tiempos de espera, aforo por zona, objetos abandonados, control de flota por placa.
+7. Confianza de datos: se instala en la infraestructura del cliente (el video no sale de su control),
+   sin costo por cámara ni por usuario.
+8. Llega donde el equipo ya está: notificaciones al celular o navegador, Telegram, y se integra con
+   Home Assistant.
+
+DIRECCIÓN VISUAL (respeta la identidad del panel real del producto)
+- Ambiente "sala de control": fondo azul-negro profundo (#070B14 a #0E1626), con luz fría y contraste alto.
+- Color de acento: azul eléctrico / cian (#1AA3E8). Rojo (#E5252A) SOLO para lo crítico (el botón de
+  pánico, una alerta crítica): úsalo en un único punto de cada pieza. Verde (#1FB36B) para "resuelto",
+  ámbar (#F5A524) para severidad media.
+- Motivo gráfico propio: el lenguaje de la detección — cajas finas de detección alrededor de personas
+  y objetos con etiquetas pequeñas (persona, placa, objeto), una línea de tiempo de incidente, y una
+  CADENA de eslabones/bloques como símbolo de la bitácora protegida. Que se sienta como mirar el
+  sistema funcionando, no como un cliché de "tecnología".
+- Fotografía/ilustración realista de escenarios reales: terminal de buses de noche, cajero automático
+  exterior, pasillo y patio de un colegio (SIN niños ni personas reconocibles: siluetas de espaldas o
+  espacios vacíos), sala de espera, entrada de un comercio. Sin caras nítidas de nadie.
+- Tipografía: sans-serif geométrica moderna y muy legible para titulares (peso semibold/bold) y una
+  sans neutra para el texto; números y datos en tabular. Jerarquía clara: 1 titular, 1 subtítulo,
+  3 a 4 datos cortos, 1 cierre con contacto. Márgenes generosos; nada de bloques de texto largos.
+- Composición asimétrica y con aire; una sola idea fuerte por pieza. Calidad alta, bordes nítidos, sin ruido.
+- EVITA los lugares comunes: candados brillantes, hackers encapuchados, cerebros o circuitos azules
+  con neón, globos terráqueos brillantes, ojos de robot, escudos genéricos, manos con lupa,
+  gradientes morado-azul, emojis, stock photos sonrientes.
+
+LO QUE NO SE PUEDE PROMETER (regla dura; cumple esto en imágenes y en textos)
+- No inventes cifras: nada de "99 % de precisión", "0 falsos positivos", "detecta todo",
+  "en X segundos", "de inmediato", ni porcentajes de reducción de delitos, ni ahorros.
+- No uses "inviolable", "infalible", "a prueba de todo" ni "nadie puede alterar": la bitácora DETECTA
+  alteraciones, no las hace imposibles.
+- No digas que la IA "identifica delincuentes", "detecta abuso" ni que "previene" delitos. Di que
+  AVISA y que una persona verifica.
+- No presentes el sistema como alarma certificada ni como sustituto de la alarma de incendios, de la
+  central de monitoreo o de la policía; es un complemento.
+- No muestres reconocimiento facial de niños ni de personas reales; no uses caras reconocibles.
+- No uses logotipos, marcas de cámaras, bancos, colegios, municipalidades ni escudos reales.
+- No pongas capturas con datos reales de personas: usa datos claramente ficticios.
+- Toda pieza que mencione detección de armas, fuego, peleas o rostro cubierto debe incluir en letra
+  pequeña: "La IA avisa; una persona verifica."
+
+FORMATO DE RESPUESTA
+Para cada pieza que te pida: genera la imagen final y, debajo, en 2 líneas, explica la decisión creativa
+principal. Si algún texto sale con errores ortográficos, ofrece una versión sin texto.
+
+Confirma que entendiste y espera mi primera pieza.
+
+
+==============================================================================
+BLOQUE 2 — PIEZAS (una por mensaje)
+==============================================================================
+
+------------------------------------------------------------------------------
+PIEZA 1 — Portada horizontal (web / LinkedIn / presentación) — 1920 x 1080 px (16:9)
+------------------------------------------------------------------------------
+Crea la portada principal. Escena: una terminal de buses de noche, vista amplia y cinematográfica,
+con personas como siluetas lejanas (sin rostros). Sobre la escena, superpuestas con delicadeza, cajas
+finas de detección color cian con etiquetas mínimas ("persona", "unidad autorizada", "objeto"),
+y en una esquina un panel semitransparente con una alerta de severidad media. A la derecha o abajo,
+un único punto rojo pequeño que recuerda el botón de pánico. Composición asimétrica, mucho espacio
+oscuro a la izquierda para el texto.
+Textos exactos (español, con tildes):
+- Titular: "Tus cámaras ya graban. Ahora también avisan."
+- Subtítulo: "Alertas por tipo de negocio y evidencia protegida contra alteraciones."
+- Cierre pequeño: "La IA avisa; una persona verifica."
+- Espacio limpio abajo a la izquierda para el logotipo y a la derecha para el contacto.
+
+------------------------------------------------------------------------------
+PIEZA 2 — Funciones especiales (Instagram/LinkedIn vertical) — 1080 x 1350 px (4:5)
+------------------------------------------------------------------------------
+Infografía elegante sobre fondo azul-negro. Un titular arriba y 6 tarjetas pequeñas en una cuadrícula
+de 2 x 3, cada una con un ícono lineal minimalista del mismo trazo (cian) y una frase corta.
+Titular: "Más que cámaras: un sistema que entiende."
+Tarjetas (texto exacto):
+1. "Armas, fuego y humo" — "Avisa al personal."   [ícono: silueta de alerta con caja de detección]
+2. "Posible pelea" — "Detecta movimiento brusco; tú verificas."
+3. "Cámara protegida" — "Avisa si la tapan, mueven o desconectan."
+4. "Botón de pánico" — "Físico y en pantalla. Una sola pulsación."  [única tarjeta con acento rojo]
+5. "Colas y aforo" — "Mide esperas y avisa al superar el límite."
+6. "Control de flota" — "Reconoce por placa quién sí puede estar."
+Pie: "La IA avisa; una persona verifica."  y espacio para logotipo y contacto.
+
+------------------------------------------------------------------------------
+PIEZA 3 — Confianza: bitácora protegida — 1080 x 1350 px (4:5)
+------------------------------------------------------------------------------
+Pieza más conceptual y sobria. Visual central: una CADENA horizontal de bloques/eslabones luminosos en
+cian sobre fondo oscuro, uno de ellos resaltado; cada bloque con líneas de texto abstractas (no legibles)
+y un pequeño sello de huella. Que se entienda "cada registro depende del anterior: si alguien lo altera,
+la cadena lo delata". Sin candados ni escudos.
+Textos exactos:
+- Titular: "Lo que pasó, tal como pasó."
+- Subtítulo: "Cada cambio y cada incidente quedan en un registro encadenado: si alguien lo altera, se nota."
+- Tres datos cortos: "Informes con huella digital SHA-256" · "Quién cambió qué y cuándo" · "Evidencia lista para una autoridad"
+- Pie: espacio para logotipo y contacto.
+
+------------------------------------------------------------------------------
+PIEZA 4 — Versión colegio — 1080 x 1350 px (4:5)
+------------------------------------------------------------------------------
+Escena: pasillo o patio de un colegio al atardecer, vacío o con siluetas lejanas de espaldas, cálido pero
+contenido, con las mismas cajas de detección cian muy discretas. Tono: protección y protocolo, no
+vigilancia agresiva.
+Textos exactos:
+- Titular: "Un colegio más atento, sin invadir."
+- Tres puntos: "Avisa de personas en zonas y horarios no permitidos" · "Alerta ante un posible altercado para que alguien acuda" ·
+  "Bitácora protegida de cada incidente y de cada cambio de reglas"
+- Pie: "La IA avisa; una persona verifica."
+NO muestres niños identificables ni menciones reconocimiento facial.
+
+------------------------------------------------------------------------------
+PIEZA 5 — Versión cooperativa / banco / cajero — 1080 x 1350 px (4:5)
+------------------------------------------------------------------------------
+Escena: cajero automático exterior de noche, con reflejos húmedos, una única persona de espaldas o
+silueta. Cajas finas de detección cian; un pequeño indicador de "cámara protegida". Un solo acento rojo
+(botón de pánico).
+Textos exactos:
+- Titular: "Cada agencia y cada cajero, bajo la misma mirada."
+- Tres puntos: "Avisa si alguien cubre su rostro frente al cajero" · "Avisa si tapan o mueven la cámara" ·
+  "Botón de pánico físico, además de la central de alarmas"
+- Pie: "La IA avisa; una persona verifica. Complemento de la alarma y monitoreo del edificio."
+
+------------------------------------------------------------------------------
+PIEZA 6 — Versión transporte público (caso de referencia) — 1080 x 1350 px (4:5)
+------------------------------------------------------------------------------
+Escena: andén de una terminal de buses con unidades estacionadas, siluetas de pasajeros de espaldas.
+Rótulos de detección: "unidad autorizada", "aforo", "objeto abandonado" en cian; una alerta ámbar.
+Textos exactos:
+- Titular: "Orden en cada andén."
+- Tres puntos: "Control de flota autorizada por placa" · "Aforo por zona y colas en tiempo real" ·
+  "Objeto abandonado, botón de pánico y bitácora de incidentes"
+- Pie: "Probado en una terminal de transporte urbano." (solo si el cliente autoriza citarlo; si no, quítalo)
+
+------------------------------------------------------------------------------
+PIEZA 7 (opcional) — Mockup del producto — 1920 x 1080 px
+------------------------------------------------------------------------------
+Un monitor de sala de control, en perspectiva ligera, mostrando un panel oscuro con tarjetas de alertas
+por severidad (chips: crítica en rojo, alta en ámbar, media en azul, resuelta en verde), un mapa de
+aforo por zona y el botón rojo PÁNICO arriba a la derecha. Todos los datos claramente ficticios. Sin
+marcas ni logotipos reales. Fondo de sala de control desenfocado.
+Texto: solo el titular "Todo el sitio, en un solo panel."
+
+==============================================================================
+NOTAS PARA TI (no las pegues en Gemini)
+==============================================================================
+- Las capturas reales del panel están en marketing/collage_dashboard.png. Puedes subirlas a Gemini y pedir
+  "usa esta pantalla como referencia de estilo del producto".
+- Antes de mostrar o prometer a un cliente: armas, fuego/humo y rostro cubierto requieren que se entrene
+  el modelo (pipelines listos en scripts/); "posible pelea" es una heurística por movimiento que hay que
+  calibrar en el sitio. Por eso todo el material dice "avisa" y "verificación humana" y no da cifras.
+- Alarma de incendios y pánico oficial: la pieza 5 dice explícitamente que es complemento. Mantén esa frase.
+- Cita el caso de la terminal municipal solo con permiso del cliente.

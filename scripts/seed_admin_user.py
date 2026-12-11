@@ -2,7 +2,9 @@
 levantado (requiere que api-backend/requirements.txt esté instalado, o
 correrlo dentro del contenedor):
 
-    docker compose exec api-backend python /app/../../scripts/seed_admin_user.py
+    # La imagen del api-backend solo trae app/, no scripts/: se copia el script y se corre con PYTHONPATH.
+    docker compose cp scripts/seed_admin_user.py api-backend:/tmp/seed_admin_user.py
+    docker compose exec -it -e PYTHONPATH=/app api-backend python /tmp/seed_admin_user.py --username admin --email admin@tuempresa.com
     # o localmente si tienes las dependencias instaladas:
     python scripts/seed_admin_user.py --username admin --email admin@tuempresa.com
 

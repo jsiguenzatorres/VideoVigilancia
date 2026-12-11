@@ -2,11 +2,37 @@
 .env
 services/gdrive-backup/secrets/*.json
 frigate/config/*.local.yml
+mosquitto/config/passwd
 
 # Datos en runtime (no versionar)
 services/weapon-detector/models/*.onnx
 frontend/node_modules/
 frontend/dist/
+
+# Artefactos pesados del pipeline de entrenamiento de weapon-detector
+# (dataset descargado, repo de YOLOX clonado, checkpoints, exports) — solo
+# se versionan los scripts .py/.md, ver scripts/weapon_model/README.md
+scripts/weapon_model/dataset/
+scripts/weapon_model/YOLOX/
+scripts/weapon_model/exps/
+scripts/weapon_model/output/
+scripts/weapon_model/*.pth
+scripts/weapon_model/*.onnx
+scripts/_coco_model_export/
+services/abandoned-object-detector/models/*.onnx
+services/fire-smoke-detector/models/*.onnx
+# Artefactos del entrenamiento de fuego/humo (scripts/fire_model/); el clon de YOLOX y el
+# checkpoint nano son los de scripts/weapon_model/ y ya están ignorados arriba
+scripts/fire_model/dataset/
+scripts/fire_model/exps/
+scripts/fire_model/output/
+scripts/fire_model/*.onnx
+services/face-cover-detector/models/*.onnx
+services/behavior-detector/models/*.onnx
+scripts/face_cover_model/dataset/
+scripts/face_cover_model/exps/
+scripts/face_cover_model/output/
+scripts/face_cover_model/*.onnx
 
 # Python
 __pycache__/
@@ -29,3 +55,8 @@ skills-lock.json
 # Residuos de investigación de agentes (scripts temporales que no forman
 # parte de la app)
 _graft_parse.js
+
+# Zigbee: la carpeta de datos de Zigbee2MQTT guarda la clave de red Zigbee (quien la tiene puede unirse a la red
+# de sensores) y la base de dispositivos emparejados; devices.yml es específico de cada instalación.
+zigbee/z2m/
+zigbee/devices.yml

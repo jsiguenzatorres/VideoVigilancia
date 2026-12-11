@@ -124,7 +124,7 @@ Frigate (núcleo NVR + detección de objetos por IA local, MIT)
 
 | Requisito | Solución recomendada | Estado |
 |---|---|---|
-| 1. Gestión cámaras IP/WiFi, NVR | Frigate | ✅ Cubierto, listo para producción |
+| 1. Gestión cámaras IP/WiFi, NVR | Frigate | ✅ Cubierto por Frigate (proyecto de terceros); este sistema aún no se validó con cámaras reales |
 | 2. Backup a Google Drive | Desarrollo propio (rclone/API) | ❌ No existe en el ecosistema, hay que construirlo |
 | 3. ANPR/LPR + BD | FastALPR + BD propia | ✅ Cubierto con integración |
 | 4. Personas sospechosas / comportamiento | Frigate (objetos) + Double Take + CompreFace (caras) | ✅ Cubierto parcialmente, sin re-identificación avanzada |
