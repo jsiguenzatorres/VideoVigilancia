@@ -1,8 +1,20 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict
+
+
+def _uuid_a_texto(valor):
+    """Postgres entrega los identificadores como uuid.UUID; Pydantic 2 NO convierte UUID a str por su cuenta
+    (daba 500 en GET /api/alerts con alertas reales). Se convierte aquí, antes de validar."""
+    return str(valor) if isinstance(valor, uuid.UUID) else valor
+
+
+IdTexto = Annotated[str, BeforeValidator(_uuid_a_texto)]
+IdTextoOpc = Annotated[str | None, BeforeValidator(_uuid_a_texto)]
 
 
 class LoginRequest(BaseModel):
@@ -58,7 +70,7 @@ class CameraUpdate(BaseModel):
 class EventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: IdTexto
     source: str
     event_type: str
     label: str | None
@@ -88,13 +100,13 @@ class WatchlistPlateCreate(BaseModel):
 class AlertOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    event_id: str | None
+    id: IdTexto
+    event_id: IdTextoOpc
     rule_triggered: str
     severity: str
     status: str
     channels_notified: list
-    acknowledged_by: str | None
+    acknowledged_by: IdTextoOpc
     acknowledged_at: datetime | None
     created_at: datetime
 
@@ -106,9 +118,9 @@ class IncidentNoteIn(BaseModel):
 class IncidentNoteOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    alert_id: str
-    author_id: str | None
+    id: IdTexto
+    alert_id: IdTexto
+    author_id: IdTextoOpc
     note: str
     created_at: datetime
 
@@ -292,7 +304,7 @@ class AlertFeedbackIn(BaseModel):
 class AlertFeedbackOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    alert_id: str
+    alert_id: IdTexto
     verdict: str
     reason: str | None
     marked_by: str

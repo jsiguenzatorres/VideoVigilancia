@@ -70,6 +70,7 @@ from .models import (  # noqa: E402
     Camera,
     Event,
     FaceDetected,
+    IncidentNote,
     PlateDetected,
     QueueStatsLog,
     WatchlistPlate,
@@ -567,6 +568,37 @@ def test_t6_doctor_api() -> None:
     print("OK T6: GET /api/doctor (solo admin) cubre BD/migraciones, Frigate, cámaras, RTSP, MQTT, reglas sin modelo, auditoría; sin contraseñas")
 
 
+def test_listas_con_identificadores_uuid() -> None:
+    """Regresión hallada con el escenario simulado: Postgres entrega los ids como uuid.UUID y las pantallas de
+    alertas/eventos respondían 500 (Pydantic 2 no convierte UUID a str). El orquestador real escribe así."""
+    with Session() as db:
+        cam = Camera(frigate_name="cam_uuid", display_name="Cámara UUID")
+        db.add(cam)
+        db.flush()
+        ev = Event(id=uuid.uuid4(), source="frigate_event", event_type="person", severity="high", camera_id=cam.id,
+                   payload={}, started_at=NOW)
+        db.add(ev)
+        db.flush()
+        al = Alert(id=uuid.uuid4(), event_id=ev.id, rule_triggered="presence_after_hours", severity="high",
+                   status="sent", channels_notified=[], created_at=NOW)
+        db.add(al)
+        db.commit()
+        alert_id, event_id, al_uuid = str(al.id), str(ev.id), al.id
+    r = client.get("/api/alerts?limit=500", headers=VIEWER)
+    assert r.status_code == 200, r.text[:300]
+    assert any(a["id"] == alert_id and a["event_id"] == event_id for a in r.json())
+    assert client.get(f"/api/alerts/{alert_id}", headers=VIEWER).status_code == 200
+    r = client.get("/api/events?limit=50", headers=VIEWER)
+    assert r.status_code == 200, r.text[:300]
+    assert any(e["id"] == event_id for e in r.json())
+    with Session() as db:  # (el POST de notas depende del DEFAULT now() de Postgres; aquí se inserta con fecha)
+        db.add(IncidentNote(id=uuid.uuid4(), alert_id=al_uuid, author_id=None, note="Revisado en sitio", created_at=NOW))
+        db.commit()
+    r = client.get(f"/api/alerts/{alert_id}/notes", headers=VIEWER)
+    assert r.status_code == 200 and r.json()[0]["alert_id"] == alert_id, r.text[:300]
+    print("OK: alertas, eventos y notas se listan con identificadores UUID (como los escribe el orquestador)")
+
+
 def test_final_audit_chain() -> None:
     with Session() as db:
         report = verify_chain(db, AUDIT_KEY)
@@ -586,5 +618,6 @@ if __name__ == "__main__":
     test_t5_reports_api()
     test_t6_doctor_unit()
     test_t6_doctor_api()
+    test_listas_con_identificadores_uuid()
     test_final_audit_chain()
     print("\nTodos los self-tests de la ola 1 pasaron.")

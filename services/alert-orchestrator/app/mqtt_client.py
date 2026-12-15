@@ -59,7 +59,11 @@ def parse_frigate_event(payload: dict) -> UnifiedEvent | None:
         sub_label = sub_label[0] if sub_label else None
 
     data = after.get("data") or {}
-    recognized_plate = data.get("recognized_license_plate") or data.get("plate")
+    # Frigate puede dejar la placa leída en `data` o, según la versión, como campo de primer nivel del objeto
+    # (sub_label solo se llena si la placa coincide con una conocida en su config). No está verificado contra
+    # una instancia real: se aceptan las tres formas.
+    recognized_plate = (data.get("recognized_license_plate") or data.get("plate")
+                        or after.get("recognized_license_plate"))
 
     if label == "car" and (sub_label or recognized_plate):
         event_type = "plate"
@@ -480,7 +484,13 @@ def build_mqtt_client(settings: Settings, engine: RuleEngine) -> mqtt.Client:
         c.publish(Topics.health("alert-orchestrator"), "online", retain=True)
 
     def on_message(c, userdata, msg):
-        handler.handle_message(msg.topic, msg.payload)
+        # Un mensaje malo (payload que no valida, error momentáneo de la base) no debe tumbar el servicio:
+        # paho relanza la excepción desde loop_forever() y el proceso moría, perdiendo las alertas que
+        # llegaran mientras Docker lo reiniciaba.
+        try:
+            handler.handle_message(msg.topic, msg.payload)
+        except Exception:  # noqa: BLE001
+            logger.exception("No se pudo procesar el mensaje de %s; se descarta y se sigue", msg.topic)
 
     client.on_connect = on_connect
     client.on_message = on_message
