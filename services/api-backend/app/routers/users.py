@@ -94,7 +94,7 @@ def update_user(
     return _to_out(user, role_name)
 
 
-@router.post("/{user_id}/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/{user_id}/reset-password", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def reset_password(
     user_id: str,
     body: PasswordResetIn,
@@ -110,7 +110,7 @@ def reset_password(
     db.commit()
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_user(
     user_id: str,
     db: Session = Depends(get_db),

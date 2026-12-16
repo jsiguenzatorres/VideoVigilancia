@@ -32,7 +32,7 @@ def add_to_fleet(
     return entry
 
 
-@router.delete("/{fleet_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{fleet_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def remove_from_fleet(
     fleet_id: int,
     db: Session = Depends(get_db),

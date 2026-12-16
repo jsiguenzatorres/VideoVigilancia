@@ -1,5 +1,5 @@
-from __future__ import annotations
-
+# Sin `from __future__ import annotations`: @limiter.limit envuelve la función y FastAPI resolvería
+# las anotaciones en texto contra el módulo de slowapi ("name 'LoginRequest' is not defined").
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
