@@ -9,6 +9,9 @@ volumes:
   postgres_backups:
   ollama_data:
   frigate_media:
+  # /config de Frigate menos config.yml: su base (eventos, reviews, usuarios), .jwt_secret y los modelos
+  # descargados (model_cache). Sin volumen se pierden cada vez que se recrea el contenedor.
+  frigate_config:
   mosquitto_data:
   mosquitto_log:
 
@@ -62,6 +65,8 @@ services:
     restart: unless-stopped
     shm_size: "256mb"
     volumes:
+      - frigate_config:/config
+      # El yml de la variante se monta encima del volumen: la config sigue viniendo del repo.
       - ./frigate/config/config.${FRIGATE_CONFIG_VARIANT:-cpu}.yml:/config/config.yml
       - frigate_media:/media/frigate
       - /etc/localtime:/etc/localtime:ro

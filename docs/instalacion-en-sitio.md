@@ -110,6 +110,7 @@ docker compose exec -it -e PYTHONPATH=/app api-backend python /tmp/seed_admin_us
 docker compose ps                                  # todo "running" o "healthy"; nada reiniciándose
 docker compose logs frigate | Select-String -Pattern "password"   # contraseña inicial del admin de Frigate; cámbiala
 ```
+La contraseña inicial del admin de Frigate se imprime **una sola vez**, en el primer arranque. Frigate guarda sus usuarios, su base de eventos y los modelos que descarga en el volumen `frigate_config` (montado en `/config`; el `config.yml` sigue viniendo de `frigate/config/` del repo), así que sobreviven a reinicios, actualizaciones de imagen y `docker compose up` que recrean el contenedor. Si la pierdes, cámbiala desde la interfaz de Frigate con otro admin, o borra el volumen (pierdes también eventos y reviews de Frigate) para que cree uno nuevo.
 Comprobaciones, en este orden:
 1. Frigate en `https://localhost:8971`: cada cámara aparece y muestra video.
 2. Panel en `http://localhost:3000`: entra con el admin; las cámaras aparecen en **Cámaras**.
@@ -124,6 +125,7 @@ Comprobaciones, en este orden:
 ## 4. Antes de entregar
 - Cambiar las contraseñas iniciales y anotar dónde queda cada credencial (bóveda del cliente, no en un archivo suelto).
 - Respaldo: `postgres-backup` (diario por defecto) y, si se usará, la cuenta de Google Drive.
+- `postgres-backup` respalda la base de la app, **no** la de Frigate (`frigate_config`). Para copiarla a mano: `docker run --rm -v vigilancia_frigate_config:/c -v ${PWD}:/out alpine tar czf /out/frigate_config.tgz -C /c .` (mejor con Frigate detenido).
 - Anotar la retención de video pactada y avisar con letreros de videovigilancia (revisar la normativa de protección de datos aplicable).
 - Dejar por escrito: qué alertas están activas, con qué horario y a quién avisan.
 - Mostrar al cliente la limitación: **la IA avisa; una persona verifica.**
