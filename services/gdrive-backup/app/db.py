@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy import BigInteger, DateTime, ForeignKey, SmallInteger, String, create_engine
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from vigilancia_common.db_types import PgEnumText
 
 
 class Base(DeclarativeBase):
@@ -28,7 +29,7 @@ class BackupLog(Base):
     frigate_export_id: Mapped[str | None] = mapped_column(String(100))
     gdrive_file_id: Mapped[str | None] = mapped_column(String(150))
     gdrive_folder_path: Mapped[str | None] = mapped_column(String)
-    status: Mapped[str] = mapped_column(String(20), default="queued")
+    status: Mapped[str] = mapped_column(PgEnumText("backup_status", 20), default="queued")
     retries: Mapped[int] = mapped_column(SmallInteger, default=0)
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     error: Mapped[str | None] = mapped_column(String)

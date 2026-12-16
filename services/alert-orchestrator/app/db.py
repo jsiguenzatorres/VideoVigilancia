@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, create_engine, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from vigilancia_common.db_types import PgEnumText
 
 
 class Base(DeclarativeBase):
@@ -28,14 +29,14 @@ class Event(Base):
     __tablename__ = "events"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    source: Mapped[str] = mapped_column(String(30))
+    source: Mapped[str] = mapped_column(PgEnumText("event_source", 30))
     camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
     frigate_event_id: Mapped[str | None] = mapped_column(String(64))
     event_type: Mapped[str] = mapped_column(String(50))
     label: Mapped[str | None] = mapped_column(String(50))
     sub_label: Mapped[str | None] = mapped_column(String(100))
     confidence: Mapped[float | None] = mapped_column(Numeric(5, 4))
-    severity: Mapped[str] = mapped_column(String(20), default="info")
+    severity: Mapped[str] = mapped_column(PgEnumText("event_severity", 20), default="info")
     threat_level: Mapped[int | None] = mapped_column(SmallInteger)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -47,8 +48,8 @@ class Alert(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id"))
     rule_triggered: Mapped[str] = mapped_column(String(100))
-    severity: Mapped[str] = mapped_column(String(20))
-    status: Mapped[str] = mapped_column(String(20), default="pending")
+    severity: Mapped[str] = mapped_column(PgEnumText("event_severity", 20))
+    status: Mapped[str] = mapped_column(PgEnumText("alert_status", 20), default="pending")
     channels_notified: Mapped[list] = mapped_column(JSON, default=list)
 
 
@@ -68,7 +69,7 @@ class WatchlistPlate(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     plate_text: Mapped[str] = mapped_column(String(15), unique=True)
-    severity: Mapped[str] = mapped_column(String(20), default="high")
+    severity: Mapped[str] = mapped_column(PgEnumText("event_severity", 20), default="high")
     active: Mapped[bool] = mapped_column(default=True)
 
 
