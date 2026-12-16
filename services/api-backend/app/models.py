@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, SmallInteger, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, SmallInteger, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from vigilancia_common.db_types import PgEnumText
@@ -91,7 +91,7 @@ class KnownFace(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     added_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PlateDetected(Base):
@@ -102,7 +102,7 @@ class PlateDetected(Base):
     camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
     plate_text: Mapped[str] = mapped_column(String(15))
     confidence: Mapped[float | None] = mapped_column(Numeric(5, 4))
-    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class FaceDetected(Base):
@@ -113,7 +113,7 @@ class FaceDetected(Base):
     camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
     known_face_id: Mapped[int | None] = mapped_column(ForeignKey("known_faces.id"))
     confidence: Mapped[float | None] = mapped_column(Numeric(5, 4))
-    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AudioTranscript(Base):
@@ -123,7 +123,7 @@ class AudioTranscript(Base):
     event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id"))
     camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
     transcript_text: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PrivacyFeature(Base):
@@ -141,7 +141,7 @@ class PrivacyFeature(Base):
     legal_review_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     activated_by: Mapped[str | None] = mapped_column(String(50))
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class RetentionPolicy(Base):
@@ -150,7 +150,7 @@ class RetentionPolicy(Base):
     data_type: Mapped[str] = mapped_column(String(40), primary_key=True)
     days: Mapped[int] = mapped_column(Integer)
     updated_by: Mapped[str | None] = mapped_column(String(50))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AlertFeedback(Base):
@@ -162,7 +162,7 @@ class AlertFeedback(Base):
     verdict: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str | None] = mapped_column(Text)
     marked_by: Mapped[str] = mapped_column(String(50))
-    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Alert(Base):
@@ -176,7 +176,7 @@ class Alert(Base):
     channels_notified: Mapped[list] = mapped_column(JSON, default=list)
     acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class IncidentNote(Base):
@@ -186,7 +186,7 @@ class IncidentNote(Base):
     alert_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("alerts.id"))
     author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     note: Mapped[str] = mapped_column(String)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AuthorizedFleet(Base):
@@ -198,7 +198,7 @@ class AuthorizedFleet(Base):
     camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     added_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ZoneOccupancyLog(Base):
@@ -210,7 +210,7 @@ class ZoneOccupancyLog(Base):
     object_label: Mapped[str] = mapped_column(String(50), default="person")
     count: Mapped[int] = mapped_column(SmallInteger)
     capacity_threshold: Mapped[int | None] = mapped_column(SmallInteger)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AlertRule(Base):
@@ -231,7 +231,7 @@ class AlertRule(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     uses_operating_hours: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_by: Mapped[str | None] = mapped_column(String(50))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class SiteProfile(Base):
@@ -276,5 +276,5 @@ class QueueStatsLog(Base):
     served_recent: Mapped[int] = mapped_column(SmallInteger, default=0)
     max_length: Mapped[int | None] = mapped_column(SmallInteger)
     max_wait_seconds: Mapped[int | None] = mapped_column(Integer)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, SmallInteger, String, create_engine, select
+from sqlalchemy import DateTime, ForeignKey, Integer, SmallInteger, String, create_engine, func, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -29,7 +29,7 @@ class ZoneOccupancyLog(Base):
     object_label: Mapped[str] = mapped_column(String(50), default="person")
     count: Mapped[int] = mapped_column(SmallInteger)
     capacity_threshold: Mapped[int | None] = mapped_column(SmallInteger)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class QueueStatsLog(Base):
@@ -46,7 +46,7 @@ class QueueStatsLog(Base):
     served_recent: Mapped[int] = mapped_column(SmallInteger, default=0)
     max_length: Mapped[int | None] = mapped_column(SmallInteger)
     max_wait_seconds: Mapped[int | None] = mapped_column(Integer)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 _engine = None
