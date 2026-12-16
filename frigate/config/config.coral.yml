@@ -7,6 +7,11 @@
 # Referencia oficial completa: https://docs.frigate.video/configuration/reference/
 # ============================================================================
 
+# Esquema de Frigate 0.17. Sin esta línea Frigate migra el archivo al arrancar, lo reescribe en disco
+# y en esa migración enciende objects.genai. Si actualizas Frigate, valida antes con:
+#   docker compose run --rm --no-deps --entrypoint python3 frigate -m frigate --validate-config
+version: 0.17-0
+
 mqtt:
   enabled: true
   host: mosquitto
@@ -173,7 +178,7 @@ semantic_search:
 # consumiendo frigate/reviews por MQTT.
 # ---------------------------------------------------------------------------
 genai:
-  enabled: true
+  # En Frigate 0.17 no hay interruptor global: se activa por función (review.genai y objects.genai, abajo).
   provider: ollama
   base_url: http://ollama:11434
   model: llava:7b
