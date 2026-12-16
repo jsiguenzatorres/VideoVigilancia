@@ -1,0 +1,156 @@
+# ============================================================================
+# Config de Frigate — PRUEBA CON VIDEOS (nivel 2), no para clientes.
+# Las cámaras son clips .mp4 en bucle (pruebas/videos/<cámara>.mp4) servidos
+# por go2rtc como si fueran RTSP. Frigate detecta de verdad sobre ellos.
+# Guía y lista de verificación: docs/prueba-con-videos.md
+#
+# Diferencias con config.cpu.yml, todas para ahorrar CPU/RAM en una PC sin
+# acelerador y para no tratar datos personales en una prueba:
+#   - reconocimiento facial, de placas y GenAI apagados
+#   - sin audio, sin transcripción y sin búsqueda semántica
+#   - grabación solo de alertas/detecciones, 1 día
+# ============================================================================
+
+# Sin esta línea Frigate migra el archivo al arrancar y lo reescribe en disco.
+version: 0.17-0
+
+mqtt:
+  enabled: true
+  host: mosquitto
+  port: 1883
+  topic_prefix: frigate
+  user: '{FRIGATE_MQTT_USER}'
+  password: '{FRIGATE_MQTT_PASSWORD}'
+
+detectors:
+  cpu1:
+    type: cpu
+
+# ---------------------------------------------------------------------------
+# go2rtc publica cada clip en bucle como rtsp://frigate:8554/<cámara>. Así lo
+# consumen igual Frigate y camera-tamper-detector (cámara tapada).
+# Los clips deben estar en H.264 (scripts/preparar_videos.py los convierte).
+# ---------------------------------------------------------------------------
+go2rtc:
+  # Plantilla de entrada propia: el clip se repite sin fin (las fuentes exec: están bloqueadas en
+  # Frigate 0.17 por seguridad y no hace falta abrirlas). Llaves simples: Frigate no sustituye variables en esta sección.
+  ffmpeg:
+    bucle: "-re -stream_loop -1 -fflags +genpts -i {input}"
+  streams:
+    bodega:
+      - "ffmpeg:/media/pruebas/bodega.mp4#input=bucle#video=copy"
+    caja:
+      - "ffmpeg:/media/pruebas/caja.mp4#input=bucle#video=copy"
+    entrada:
+      - "ffmpeg:/media/pruebas/entrada.mp4#input=bucle#video=copy"
+    estacionamiento:
+      - "ffmpeg:/media/pruebas/estacionamiento.mp4#input=bucle#video=copy"
+
+# Lo común a las 4 cámaras. Las zonas cubren todo el cuadro: ajústalas al clip
+# desde la interfaz de Frigate (Settings → Masks/Zones) una vez que lo veas.
+cameras:
+  # Persona fuera de horario (regla presence_after_hours) y cámara tapada.
+  bodega:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/bodega
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: &detect_clip
+      enabled: true
+      width: 1280
+      height: 720
+      fps: 5
+    objects:
+      track: [person]
+      filters:
+        person: {min_score: 0.5, threshold: 0.7}
+    zones:
+      bodega_interior:
+        coordinates: 0,0,1,0,1,1,0,1
+        objects: [person]
+
+  # Cola larga (queue_too_long): occupancy-monitor cuenta personas en fila_caja.
+  caja:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/caja
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: *detect_clip
+    objects:
+      track: [person]
+      filters:
+        person: {min_score: 0.5, threshold: 0.7}
+    zones:
+      fila_caja:
+        coordinates: 0,0,1,0,1,1,0,1
+        loitering_time: 5     # mismo valor en QUEUE_LOITERING_OFFSET_SECONDS
+        objects: [person]
+
+  # Aforo (capacity_exceeded): occupancy-monitor cuenta personas en entrada_aforo.
+  # Apagada hasta tener el clip: pon enabled: true cuando exista entrada.mp4.
+  entrada:
+    enabled: false
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/entrada
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: *detect_clip
+    objects:
+      track: [person]
+      filters:
+        person: {min_score: 0.5, threshold: 0.7}
+    zones:
+      entrada_aforo:
+        coordinates: 0,0,1,0,1,1,0,1
+        objects: [person]
+
+  # Vehículos en el acceso. Sin placas: LPR sigue apagado (ver docs/privacidad.md).
+  estacionamiento:
+    enabled: false
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/estacionamiento
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: *detect_clip
+    objects:
+      track: [car, motorcycle, person]
+      filters:
+        car: {min_score: 0.5, threshold: 0.7}
+    zones:
+      acceso:
+        coordinates: 0,0,1,0,1,1,0,1
+        objects: [car, motorcycle]
+
+lpr:
+  enabled: false
+face_recognition:
+  enabled: false
+audio:
+  enabled: false
+audio_transcription:
+  enabled: false
+semantic_search:
+  enabled: false
+
+record:
+  enabled: true
+  continuous:
+    days: 0
+  motion:
+    days: 0
+  alerts:
+    retain: {days: 1, mode: motion}
+  detections:
+    retain: {days: 1, mode: motion}
+
+snapshots:
+  enabled: true
+  bounding_box: true
+  retain:
+    default: 1
