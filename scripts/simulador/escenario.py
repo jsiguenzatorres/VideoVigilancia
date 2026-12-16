@@ -16,7 +16,8 @@ Uso
   python scripts/simulador/escenario.py                  # corre todo y verifica (sale 1 si algo falla)
   python scripts/simulador/escenario.py --mantener       # al terminar deja API y orquestador vivos (panel: ver docs)
   python scripts/simulador/escenario.py --api http://localhost:8000 --mqtt localhost:1883 --token-env TOKEN_ADMIN
-        # contra un stack de Docker ya levantado (omite los pasos que necesitan la base directa)
+        # contra un stack de Docker ya levantado (omite los pasos que necesitan la base directa); el broker de
+        # Docker exige usuario: toma MQTT_USERNAME y MQTT_PASSWORD del entorno, como los servicios
 
 Requiere (en el entorno de Python): paho-mqtt, amqtt, y las dependencias de services/api-backend y
 services/alert-orchestrator (ver sus requirements.txt)."""
@@ -31,6 +32,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -169,10 +171,17 @@ class Camaras:
     """Publica lo que 'verían' las cámaras. Formatos: frigate/events y frigate/reviews según la documentación
     pública de Frigate; el resto, el contrato de docs/mqtt-contract.md."""
 
-    def __init__(self, host: str, puerto: int):
+    def __init__(self, host: str, puerto: int, usuario: str = "", clave: str = ""):
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="simulador-" + uuid.uuid4().hex[:6])
+        if usuario:  # el Mosquitto de Docker exige usuario y contraseña (allow_anonymous false)
+            self.c.username_pw_set(usuario, clave)
+        conectado = threading.Event()
+        self.c.on_connect = lambda c, u, f, rc, p=None: conectado.set() if not rc.is_failure else None
         self.c.connect(host, puerto)
         self.c.loop_start()
+        if not conectado.wait(10):
+            self.cerrar()
+            raise SystemExit(f"El broker MQTT {host}:{puerto} rechazó la conexión (¿faltan MQTT_USERNAME/MQTT_PASSWORD?)")
 
     def cerrar(self) -> None:
         self.c.loop_stop()
@@ -255,14 +264,24 @@ def main() -> int:
     def enviar(metodo, ruta, cuerpo=None):  # noqa: ANN001
         return http(metodo, api + ruta, cuerpo, token)
 
+    # Contra un stack de Docker la base ya puede tener alertas (p. ej. service_offline de un detector sin
+    # modelo): se cuentan solo las creadas durante esta corrida.
+    inicio = datetime.now(timezone.utc) - timedelta(seconds=2)
+
     def alertas() -> list[dict]:
         _, lista = get("/api/alerts?limit=500")
-        return lista if isinstance(lista, list) else []
+        if not isinstance(lista, list):
+            return []
+        def creada(x: dict) -> datetime:
+            t = datetime.fromisoformat(x["created_at"])
+            return t if t.tzinfo else t.replace(tzinfo=timezone.utc)  # SQLite (modo nativo) la entrega sin zona
+
+        return [x for x in lista if creada(x) >= inicio]
 
     def hay(regla: str, minimo: int = 1) -> bool:
         return sum(1 for x in alertas() if x["rule_triggered"] == regla) >= minimo
 
-    cam = Camaras(mqtt_host, mqtt_puerto)
+    cam = Camaras(mqtt_host, mqtt_puerto, os.environ.get("MQTT_USERNAME", ""), os.environ.get("MQTT_PASSWORD", ""))
     try:
         # ---------------------------------------------------------------- 1. Configuración del sitio
         print("\n[1] Configuración del sitio (por la API, como lo haría el administrador)")
@@ -290,7 +309,12 @@ def main() -> int:
                   f"asistente de privacidad activó placas y avisa el paso manual en Frigate [{st}]")
         st, _ = enviar("POST", "/api/plates/watchlist",
                        {"plate_text": PLACA_VIGILADA, "reason": "Vehículo sospechoso reportado por vecinos"})
-        verificar(st in (200, 201), f"placa vigilada agregada con motivo [{st}]")
+        if st == 409:  # corrida repetida sobre la misma base: la placa ya quedó de antes y la API no la duplica
+            _, lista = get("/api/plates/watchlist")
+            ya = any(x.get("plate_text") == PLACA_VIGILADA for x in (lista if isinstance(lista, list) else []))
+            verificar(ya, f"placa vigilada ya estaba en la lista (corrida repetida) y no se duplicó [{st}]")
+        else:
+            verificar(st in (200, 201), f"placa vigilada agregada con motivo [{st}]")
 
         # ---------------------------------------------------------------- 2. Lo que ven las cámaras
         print("\n[2] Las cámaras 'ven' cosas (eventos inventados con el formato de Frigate)")
@@ -361,6 +385,12 @@ def main() -> int:
         print("\n[3] Falsas alertas (el operador revisa)")
         lista = alertas()
         por_regla = {x["rule_triggered"]: x for x in lista}
+        def falsas_bodega() -> int:
+            st_, inf_ = get("/api/reports/false-alerts?days=7")
+            filas = inf_.get("rules", []) if st_ == 200 and isinstance(inf_, dict) else []
+            return next((r["false_positive"] for r in filas if r["rule"] == "presence_after_hours"), 0)
+
+        falsas_antes = falsas_bodega()  # la base puede traer falsas alertas de corridas anteriores
         st, _ = enviar("PUT", f"/api/alerts/{por_regla['presence_after_hours']['id']}/feedback",
                        {"verdict": "false_positive", "reason": "Era el vigilante haciendo la ronda"})
         verificar(st == 200, f"alerta de bodega marcada como falsa con motivo [{st}]")
@@ -368,8 +398,8 @@ def main() -> int:
         verificar(st == 200, f"alerta de placa confirmada [{st}]")
         st, inf = get("/api/reports/false-alerts?days=7")
         reglas = {r["rule"]: r for r in inf["rules"]} if st == 200 else {}
-        verificar(st == 200 and reglas.get("presence_after_hours", {}).get("false_positive") == 1,
-                  "el informe de falsas alertas cuenta la de bodega")
+        verificar(st == 200 and reglas.get("presence_after_hours", {}).get("false_positive") == falsas_antes + 1,
+                  f"el informe de falsas alertas cuenta la de bodega ({falsas_antes} → {falsas_antes + 1})")
         verificar(reglas.get("presence_after_hours", {}).get("reliable") is False,
                   "con una sola revisión el informe NO la da por fiable")
 
