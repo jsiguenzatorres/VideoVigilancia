@@ -32,7 +32,20 @@ Los umbrales (3 personas, 10 s seguidos) están bajos a propósito para la prueb
    ```
 5. Horario: para que `presence_after_hours` dispare, la hora actual debe quedar **fuera** del horario de operación (pantalla Reglas de alerta del panel). El escenario simulado lo deja así.
 
-En esta PC, `docker-compose.override.yml` (local, fuera de git) monta `config.video.yml` como config de Frigate y `pruebas/videos` en `/media/pruebas`. En `.env` quedan `OCCUPANCY_ZONES=entrada_aforo:person:3`, `QUEUE_ZONES=fila_caja:3:0`, `QUEUE_LOITERING_OFFSET_SECONDS=5`, `QUEUE_LENGTH_SUSTAIN_SECONDS=10` y `TAMPER_CAMERAS=bodega`.
+Para que Frigate use esta config, crea (o completa) `docker-compose.override.yml` en la raíz. Es local: agrégalo a `.git/info/exclude` para que no vaya al repo.
+
+```yaml
+services:
+  frigate:
+    volumes: !override
+      - frigate_config:/config          # quítala si tu docker-compose.yml aún no declara frigate_config
+      - ./frigate/config/config.video.yml:/config/config.yml
+      - ./pruebas/videos:/media/pruebas:ro
+      - frigate_media:/media/frigate
+      - /etc/localtime:/etc/localtime:ro
+```
+
+Así Frigate toma `config.video.yml` y ve los clips en `/media/pruebas`. En `.env` quedan `OCCUPANCY_ZONES=entrada_aforo:person:3`, `QUEUE_ZONES=fila_caja:3:0`, `QUEUE_LOITERING_OFFSET_SECONDS=5`, `QUEUE_LENGTH_SUSTAIN_SECONDS=10` y `TAMPER_CAMERAS=bodega`.
 
 Para comprobar el circuito sin clips propios, `python scripts/preparar_videos.py --sintetico` genera `bodega.mp4` y `caja.mp4` con una imagen de prueba (no hay personas que detectar).
 
