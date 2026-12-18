@@ -17,6 +17,7 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+DOWN_SECONDS = 30.0
 NO_CAMERA = {"unknown", "_system", "_general", ""}
 
 
@@ -27,14 +28,22 @@ class FrigateMedia:
         self._client = client
         self._cameras: set[str] | None = None
         self._cameras_at = 0.0
+        self._down_until = 0.0  # Frigate caído: hasta este instante no se vuelve a intentar (solo para fotos)
 
     # --- utilidades -----------------------------------------------------------------------------------
-    def _get(self, path: str, timeout: float, params: dict | None = None) -> httpx.Response | None:
+    def _get(self, path: str, timeout: float, params: dict | None = None,
+             fast_fail: bool = False) -> httpx.Response | None:
+        """GET a Frigate. Con `fast_fail` (fotos, lista de cámaras) un fallo de conexión se recuerda DOWN_SECONDS y,
+        mientras tanto, no se reintenta: así una alerta no espera ~10 s por Frigate caído. El clip no lo usa."""
+        if fast_fail and time.monotonic() < self._down_until:
+            return None
         try:
             if self._client is not None:
                 return self._client.get(self._base + path, params=params, timeout=timeout)
             return httpx.get(self._base + path, params=params, timeout=timeout)
         except httpx.HTTPError as exc:
+            if fast_fail:
+                self._down_until = time.monotonic() + DOWN_SECONDS
             logger.warning("Frigate no respondió en %s (%s)", path, type(exc).__name__)
             return None
 
@@ -43,7 +52,7 @@ class FrigateMedia:
         if camera in NO_CAMERA:
             return False
         if self._cameras is None or time.monotonic() - self._cameras_at > 60:
-            resp = self._get("/config", timeout=3)
+            resp = self._get("/config", timeout=3, fast_fail=True)
             if resp is not None and resp.status_code == 200:
                 try:
                     self._cameras = set((resp.json().get("cameras") or {}).keys())
@@ -83,7 +92,9 @@ class FrigateMedia:
             candidates.append(("grabación", f"/{camera}/recordings/{event_time_ts:.3f}/snapshot.jpg", None))
         candidates.append(("en vivo", f"/{camera}/latest.jpg", None))
         for origen, path, params in candidates:
-            resp = self._get(path, timeout=5, params=params)
+            resp = self._get(path, timeout=5, params=params, fast_fail=True)
+            if resp is None:
+                break  # Frigate no responde: probar otro origen daría lo mismo
             if resp is not None and resp.status_code == 200 and resp.content[:2] == b"\xff\xd8":
                 return resp.content, origen
         return None, "ninguno"

@@ -26,7 +26,8 @@ def _get_camera_or_404(camera_id: int, db: Session) -> Camera:
 
 @router.get("", response_model=list[CameraOut])
 def list_cameras(db: Session = Depends(get_db), _user=Depends(require_role("admin", "operator", "viewer"))):
-    return db.scalars(select(Camera)).all()
+    # Las zonas de aforo/cola (is_zone) no son cámaras: solo existen para colgar sus alertas.
+    return db.scalars(select(Camera).where(Camera.is_zone.is_(False)).order_by(Camera.id)).all()
 
 
 @router.post("", response_model=CameraOut)

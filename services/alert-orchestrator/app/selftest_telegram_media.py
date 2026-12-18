@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -175,6 +176,25 @@ def test_foto_origen() -> None:
         assert FrigateMedia("http://frigate:5000").snapshot("caja", 1000.0, None, None) == (JPEG, "grabación")
         assert FrigateMedia("http://frigate:5000").snapshot("_system", 1000.0, None, None)[0] is None
     ok("foto: evento de Frigate -> fotograma de la grabación -> en vivo; _system no tiene foto")
+    # Frigate caído: una sola llamada fallida y luego nada durante DOWN_SECONDS; el clip sí sigue intentando.
+    with Red() as red:
+        def caido(url, **kw):
+            raise httpx.ConnectError("sin conexión")
+        red.get_resp = caido
+        m = FrigateMedia("http://frigate:5000")
+        assert m.is_frigate_camera("caja") is True  # no se esconde el botón si no se puede consultar
+        assert m.snapshot("caja", 1000.0, "abc", None) == (None, "ninguno")
+        assert len(red.llamadas) == 1, red.llamadas  # /config falló y cortó; la foto ni lo intentó
+        red.llamadas.clear()
+        red.get_resp = lambda url, **kw: Resp(200, JPEG)  # Frigate vuelve, pero aún dentro de la ventana
+        assert m.snapshot("caja", 1000.0, None, None)[0] is None and not red.llamadas
+        m._down_until = 0.0  # pasó la ventana
+        assert m.snapshot("caja", 1000.0, None, None) == (JPEG, "grabación")
+        red.get_resp = caido
+        m._down_until = time.monotonic() + 30
+        assert m.clip("caja", 1000.0, 2, 3, wait_seconds=0, now=lambda: 2000.0, sleep=lambda s: None)[0] is None
+        assert red.llamadas, "el clip debe intentar aunque el corte rápido esté activo"
+    ok("Frigate caído: la foto corta al primer fallo y no reintenta 30 s; el clip no usa ese corte")
 
 
 def test_clip() -> None:

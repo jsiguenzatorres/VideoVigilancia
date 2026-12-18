@@ -383,7 +383,8 @@ class OrchestratorHandler:
         session = get_session()
         try:
             snapshot = self._site_state.snapshot(session)  # antes de escribir nada en la sesión
-            camera_id = get_or_create_camera_id(session, event.camera)
+            camera_id = get_or_create_camera_id(
+                session, event.camera, is_zone=event.source == EventSource.OCCUPANCY_MONITOR)
             context = {
                 "watchlist_match": check_watchlist_match(session, event),
                 "unauthorized_fleet_plate": check_unauthorized_fleet_plate(session, event, camera_id),
