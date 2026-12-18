@@ -43,6 +43,20 @@ Sirve para comprobar que el **circuito completo** funciona (Frigate detecta → 
 - **Reinicia el detector de cámara cuando el clip esté en un tramo normal.** Si arranca mientras la cámara está tapada, toma una pantalla negra como referencia y no detecta el movimiento hasta refrescarla (10 min). Pasó en la primera vuelta.
 - Si se reinicia `occupancy-monitor` con alguien ya esperando en la zona, pierde esa entrada (Frigate no repite el aviso de un objeto quieto) y la espera no se cuenta hasta la siguiente persona.
 
+## Segunda corrida: escenas de `entrada` (2026-12-18)
+
+Clips de Veo de 10 s, 1280×720, 24 fps; se cargan de uno en uno como `entrada.mp4` (cámara `entrada` activada en `config.video.yml`; el `behavior-detector` con `BEHAVIOR_GATE=off` si Frigate aún no ha visto gente).
+
+| Escena | Resultado |
+|---|---|
+| `entrada_aforo` | **Funciona.** Cuenta 5 personas en `entrada_aforo` → `capacity_exceeded` llega a Telegram. |
+| `entrada_suelo` | **Funciona.** `person_down` en seco (caja 1.83 veces más ancha que alta, umbral 1.3) y, sin modo seco, la alerta llega a Telegram. |
+| `entrada_pelea` | **No dispara.** Mediana de agitación del par ≈ 0.05–0.09 (picos 0.27–0.30) frente al umbral 0.55; con 0.22 tampoco. Veo dibuja la pelea con movimiento lento. No se bajó el umbral (daría falsas alertas): hace falta un clip más brusco o gente real en el piloto. |
+
+- Con **BEHAVIOR_DRY_RUN=true** el servicio solo escribe `[PRUEBA EN SECO] … alertaría` en el log; para ver la alerta en Telegram hay que ponerlo en `false`.
+- Si se reinicia Frigate al cambiar de clip, el `behavior-detector` pierde el stream unos segundos y reconecta solo.
+- Una persona fuera de horario en cualquier cámara dispara además `presence_after_hours` (ruido esperado durante estas pruebas).
+
 ## Lo que fabrica Claude (sin IA)
 
 A partir de `bodega_vacia`, con el ffmpeg de la imagen de Frigate, arma un clip largo por alerta de cámara: unos segundos normales y luego la manipulación sostenida más allá del umbral.
