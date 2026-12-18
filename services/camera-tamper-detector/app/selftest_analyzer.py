@@ -179,6 +179,60 @@ def test_no_signal() -> None:
     print("OK: sin señal -> 'no_signal' a los 60 s del último fotograma, y avisa al volver")
 
 
+def _start_bad_then_normal_then_moved(bad_frames) -> list:
+    """Arranca con `bad_frames` (45 s), vuelve a la normalidad 60 s y luego la cámara se mueve 80 s."""
+    a = TamperAnalyzer()
+    moved = np.roll(SCENE, (25, 60), axis=(0, 1))
+    frames = list(bad_frames) + [shot(person_x=(i * 7) % 500) for i in range(60)] + [shot(moved) for _ in range(80)]
+    return alerts(run(a, frames))
+
+
+def test_start_covered_still_detects_movement() -> None:
+    got = _start_bad_then_normal_then_moved([flat() for _ in range(45)])
+    assert [k for _, k in got] == [MOVED], got  # sin falsas alertas al arrancar, y `moved` NO queda ciego
+    assert 150 <= got[0][0] <= 152, got
+    print("OK: arranque con el lente tapado -> la referencia espera a un fotograma válido y luego detecta 'moved'")
+
+
+def test_start_defocused_still_detects_movement() -> None:
+    blurred = cv2.GaussianBlur(SCENE, (0, 0), 10)
+    got = _start_bad_then_normal_then_moved([shot(blurred) for _ in range(45)])
+    assert [k for _, k in got] == [MOVED], got
+    print("OK: arranque desenfocado -> no se toma como referencia y luego detecta 'moved'")
+
+
+def test_bad_start_logs_wait_and_reference(caplog_handler=None) -> None:
+    import logging
+
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append  # type: ignore[method-assign]
+    log = logging.getLogger("camera-tamper-detector")
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    try:
+        a = TamperAnalyzer(label="cam")
+        run(a, [flat() for _ in range(5)] + [shot() for _ in range(3)])
+    finally:
+        log.removeHandler(handler)
+    msgs = [r.getMessage() for r in records]
+    assert sum("espero uno válido" in m for m in msgs) == 1, msgs  # una sola vez, no una por segundo
+    assert sum("referencia fijada" in m for m in msgs) == 1, msgs
+    print("OK: el arranque con fotograma malo deja en el log la espera y la referencia fijada")
+
+
+def test_covered_and_defocused_work_during_warmup() -> None:
+    # 10 fotogramas buenos (línea base provisional) y luego el lente se tapa: se alerta igual.
+    a = TamperAnalyzer()
+    got = alerts(run(a, [shot() for _ in range(10)] + [flat() for _ in range(40)]))
+    assert [k for _, k in got] == [COVERED], got
+    a = TamperAnalyzer()
+    blurred = cv2.GaussianBlur(SCENE, (0, 0), 10)
+    got = alerts(run(a, [shot() for _ in range(10)] + [shot(blurred) for _ in range(50)]))
+    assert [k for _, k in got] == [DEFOCUSED], got
+    print("OK: tapada/desenfocada se detectan aunque el calentamiento no haya terminado")
+
+
 if __name__ == "__main__":
     test_normal_life_never_alerts()
     test_gradual_dimming_is_absorbed()
@@ -191,4 +245,8 @@ if __name__ == "__main__":
     test_covered_never_adopted()
     test_scene_without_detail_is_not_watched()
     test_no_signal()
+    test_start_covered_still_detects_movement()
+    test_start_defocused_still_detects_movement()
+    test_bad_start_logs_wait_and_reference()
+    test_covered_and_defocused_work_during_warmup()
     print("\nTodos los self-tests pasaron.")

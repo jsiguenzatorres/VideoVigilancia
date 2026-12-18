@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     queue_alert_cooldown_seconds: int = 600
     queue_stats_window_minutes: float = 30.0
     queue_tick_seconds: float = 10.0
+    # Al arrancar se consulta la API de Frigate por quien ya estaba en la zona (Frigate no republica
+    # eventos de objetos quietos). Si no responde, se arranca igual y se usa el conteo MQTT.
+    queue_seed_from_frigate: bool = True
+    frigate_api_url: str = "http://frigate:5000/api"
+    queue_seed_attempts: int = 3
+    queue_seed_retry_seconds: float = 10.0
     queue_sample_seconds: float = 60.0
 
     @property

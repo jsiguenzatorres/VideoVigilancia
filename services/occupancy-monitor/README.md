@@ -70,8 +70,26 @@ en `QUEUE_LOITERING_OFFSET_SECONDS` porque esa espera previa no se ve.
 
 Límites: Frigate solo publica cuando algo cambia, así que **no se puede descartar** a alguien "por llevar rato sin
 actualizarse": si se pierde un `end`, esa persona sigue contando hasta que el conteo de la zona baje a 0 (se limpia
-sola) o cumpla 3 h. Tras reiniciar el servicio, quien ya estaba en la fila cuenta desde ese momento. Si una persona se
+sola) o cumpla 3 h. Tras reiniciar el servicio se recupera a quien ya estaba en la fila (ver *Arranque* abajo). Si una persona se
 sale de la fila y vuelve a entrar, su espera se reinicia. Con dos filas en una misma zona no se distinguen.
+
+### Arranque: recuperar a quien ya estaba esperando
+
+Frigate no republica el evento de un objeto quieto, así que al reiniciar el servicio la cola empieza vacía. Para
+sembrarla se combinan dos fuentes, con este orden de preferencia:
+
+1. **API de Frigate** (`FRIGATE_API_URL`, por defecto `http://frigate:5000/api`; `QUEUE_SEED_FROM_FRIGATE=false` la
+   desactiva): se piden los eventos en curso (`/events?in_progress=1&labels=person&zones=<zona>`) y cada uno entra con
+   su `start_time` real como inicio de espera. Es aproximado: Frigate lo fija cuando empezó a seguir al objeto, que
+   puede ser unos segundos antes de entrar a la zona (la espera sembrada es una cota superior ligera). Se reintenta
+   `QUEUE_SEED_ATTEMPTS` (3) veces cada `QUEUE_SEED_RETRY_SECONDS` (10 s) en segundo plano.
+2. **Conteo MQTT** `frigate/<zona>/person`: con el primer conteo tras arrancar se concilia con lo sembrado. Si faltan
+   personas (la API no respondió o no las vio) se rellenan con **inicio = el instante de ese primer conteo**: la espera
+   previa es desconocida y se asume 0, nunca se inventa una espera larga (`wait_too_long` tarda entonces hasta el
+   máximo completo en saltar). Si sobran (la API lista objetos que ya salieron de la zona) se descartan los de inicio más
+   viejo, y esas entradas sintéticas se sueltan solas cuando el conteo baja.
+
+Si Frigate no responde el servicio arranca igual y lo deja en el log como aviso. Pruebas: `selftest_queue.py`.
 
 ## Limitación conocida
 

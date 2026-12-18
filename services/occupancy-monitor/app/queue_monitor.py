@@ -7,6 +7,8 @@ import json
 import logging
 import threading
 import time
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 
 from vigilancia_common import QueueAlert, Topics
@@ -63,7 +65,7 @@ class QueueMonitor:
         for zone in self._zones:
             if topic == count_topic(zone, self._settings.queue_object, "all"):
                 try:
-                    self._tracker.on_zone_count(zone, int(raw_payload.decode("utf-8").strip()))
+                    self._tracker.on_zone_count(zone, int(raw_payload.decode("utf-8").strip()), self._clock())
                 except ValueError:
                     logger.warning("Payload no-entero ignorado en %s: %r", topic, raw_payload)
 
@@ -97,8 +99,50 @@ class QueueMonitor:
                 logger.exception("Fallo en el ciclo de colas")
             time.sleep(self._settings.queue_tick_seconds)
 
+    def _fetch_in_progress(self, zone: str) -> list[dict]:
+        query = urllib.parse.urlencode(
+            {"in_progress": 1, "labels": self._settings.queue_object, "zones": zone, "limit": 100}
+        )
+        url = f"{self._settings.frigate_api_url.rstrip('/')}/events?{query}"
+        with urllib.request.urlopen(url, timeout=5) as resp:  # noqa: S310 (URL de configuración propia)
+            data = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(data, list):
+            raise ValueError("respuesta inesperada de /api/events")
+        return data
+
+    def seed_from_frigate(self, now: float | None = None) -> bool:
+        """Siembra la cola con los eventos en curso de Frigate. Falla de forma segura: devuelve False y
+        avisa en el log (el servicio sigue y el conteo MQTT rellena después)."""
+        now = self._clock() if now is None else now
+        try:
+            total = 0
+            for zone in self._zones:
+                entries = {}
+                for e in self._fetch_in_progress(zone):
+                    start = e.get("start_time")
+                    if (
+                        e.get("id") and e.get("label") == self._settings.queue_object and e.get("end_time") is None
+                        and zone in (e.get("zones") or []) and isinstance(start, (int, float))
+                    ):
+                        entries[e["id"]] = min(float(start), now)
+                total += self._tracker.seed(zone, entries)
+            logger.info("Cola sembrada desde Frigate: %d persona(s) ya esperando", total)
+            return True
+        except Exception as exc:  # red, JSON, HTTP: nada de esto debe impedir el arranque
+            logger.warning("No se pudo sembrar la cola desde Frigate (%s); se arranca vacío y se usa el conteo MQTT", exc)
+            return False
+
+    def _seed_with_retries(self) -> None:
+        for attempt in range(self._settings.queue_seed_attempts):
+            if self.seed_from_frigate():
+                return
+            if attempt + 1 < self._settings.queue_seed_attempts:
+                time.sleep(self._settings.queue_seed_retry_seconds)
+
     def start(self) -> None:
         if self.enabled:
+            if self._settings.queue_seed_from_frigate:
+                threading.Thread(target=self._seed_with_retries, daemon=True).start()
             threading.Thread(target=self.run_forever, daemon=True).start()
 
     def _alert(self, zone: str, kind: str, snap: QueueSnapshot, threshold: int, now: float) -> None:

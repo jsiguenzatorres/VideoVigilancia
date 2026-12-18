@@ -15,6 +15,16 @@ Cada tipo tiene **su propia regla** en `rules.yml` (`camera_covered`, `camera_mo
 
 La "línea base" (nitidez y densidad de bordes habituales) es una media móvil que **solo se actualiza mientras la cámara se ve normal**: un atardecer gradual se absorbe; tapar el lente de golpe, no. La imagen de referencia para `moved` se refresca cada 10 min mientras todo está normal. Una cámara que sigue "movida" tras `TAMPER_MOVED_ADOPT_SECONDS` (30 min) se da por reubicada y la escena nueva pasa a ser la normal (si no fue a propósito, ya tuviste 30 min de avisos). `covered` y `defocused` **nunca** se dan por normales. Mientras una condición persista se repite el aviso cada `TAMPER_REPEAT_SECONDS`; al normalizarse se registra en el log.
 
+### Arranque con la cámara tapada o desenfocada
+
+Un fotograma solo se acepta como referencia (y para la línea base) si tiene contraste (`std` ≥ 12), nitidez
+(≥ `min_baseline_sharpness`, 15) y bordes (≥ 0,5 % de los píxeles). Si el servicio arranca con el lente tapado,
+desenfocado o sin detalle, **espera** al primer fotograma válido y lo deja en el log (`espero uno válido…` una sola
+vez, luego `referencia fijada…`); antes quedaba una referencia vacía y `moved` no podía saltar hasta el refresco de
+10 min. Los fotogramas malos del calentamiento no ensucian la línea base, y desde que hay un primer fotograma válido
+`covered`/`defocused` se vigilan contra lo aprendido aun sin terminar el calentamiento. Límite: si **nunca** hubo un
+fotograma válido no hay con qué comparar, así que no se alerta (indistinguible de una escena plana de base).
+
 ## Activarlo
 
 ```powershell
