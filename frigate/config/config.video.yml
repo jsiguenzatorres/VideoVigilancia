@@ -93,7 +93,7 @@ cameras:
   # Aforo (capacity_exceeded): occupancy-monitor cuenta personas en entrada_aforo.
   # Apagada hasta tener el clip: pon enabled: true cuando exista entrada.mp4.
   entrada:
-    enabled: false
+    enabled: true
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/entrada
