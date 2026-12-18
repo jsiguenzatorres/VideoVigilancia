@@ -89,7 +89,7 @@ def _handle(result: StepResult, camera: str, frame, settings: Settings, mqtt_cli
 
 def camera_loop(camera: str, settings: Settings, mqtt_client) -> None:
     url = f"{settings.frigate_go2rtc_base_url}/{settings.tamper_stream_template.format(camera=camera)}"
-    analyzer = TamperAnalyzer(settings.analyzer_config())
+    analyzer = TamperAnalyzer(settings.analyzer_config(), label=camera)
     reader = LatestFrame(url, target_fps=1)
     reader.start()
     logger.info("Vigilando sabotaje en cámara '%s' (%s)%s", camera, url, " [prueba en seco]" if settings.tamper_dry_run else "")

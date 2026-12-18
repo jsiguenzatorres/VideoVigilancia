@@ -18,10 +18,13 @@ imágenes sintéticas y tiempo simulado (ver selftest_analyzer.py)."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
+
+logger = logging.getLogger("camera-tamper-detector")
 
 COVERED = "covered"
 DEFOCUSED = "defocused"
@@ -51,6 +54,9 @@ class TamperConfig:
     moved_max_retention: float = 0.3
     moved_min_edge_ratio: float = 0.5
     dilate_px: int = 2
+    # Un fotograma solo sirve de referencia/línea base si tiene bordes suficientes (misma cota que
+    # `_retention`), contraste (std >= covered_max_std) y nitidez (>= min_baseline_sharpness).
+    min_reference_edge_density: float = 0.005
 
     def min_seconds(self, kind: str) -> float:
         return {
@@ -84,7 +90,9 @@ class StepResult:
 
 
 class TamperAnalyzer:
-    def __init__(self, config: TamperConfig | None = None):
+    def __init__(self, config: TamperConfig | None = None, label: str = ""):
+        self._label = label
+        self._waiting_logged = False
         self._cfg = config or TamperConfig()
         self._kernel = np.ones((2 * self._cfg.dilate_px + 1,) * 2, np.uint8)
         self._samples = 0
@@ -103,18 +111,37 @@ class TamperAnalyzer:
         if frame is None or frame.size == 0:
             return StepResult()
         measure = self._measure(self._prepare(frame))
+        valid = self._is_valid(measure)
         if self._ref_edges is None:
+            # Arranque: no se acepta como referencia un fotograma tapado, borroso o sin bordes
+            # (si no, `moved` queda ciego hasta el refresco de la referencia). Se espera uno válido.
+            if not valid:
+                if not self._waiting_logged:
+                    self._waiting_logged = True
+                    logger.warning(
+                        "Cámara %s: fotograma sin detalle (tapado, desenfocado o sin bordes; std=%.1f nitidez=%.1f bordes=%.4f); "
+                        "espero uno válido para fijar la referencia", self._label or "?", measure.std, measure.sharpness, measure.edge_density)
+                return StepResult()
             self._ref_edges, self._ref_at = measure.edges, now
+            logger.info("Cámara %s: referencia fijada con un fotograma válido", self._label or "?")
 
         if self._samples < self._cfg.warmup_samples:
-            self._update_baseline(measure)
-            self._samples += 1
-            return StepResult()
+            if valid:
+                self._update_baseline(measure)
+                self._samples += 1
+                return StepResult()
+            # Fotograma malo durante el calentamiento: no ensucia la línea base, pero la cámara
+            # sigue vigilada contra lo aprendido hasta ahora (tapada/desenfocada; `moved` no, la
+            # línea base aún es provisional).
+            retention = self._retention(measure.edges)
+            kind = self._classify(measure, retention)
+            self.last_metrics = self._metrics(measure, retention)
+            return self._advance(kind if kind in (COVERED, DEFOCUSED) else None, now)
 
         retention = self._retention(measure.edges)
         kind = self._classify(measure, retention)
         self.last_metrics = self._metrics(measure, retention)
-        if kind is None:
+        if kind is None and valid:
             self._update_baseline(measure)
             if now - self._ref_at >= self._cfg.reference_refresh_seconds:
                 self._ref_edges, self._ref_at = measure.edges, now
@@ -165,6 +192,14 @@ class TamperAnalyzer:
         ):
             return MOVED
         return None
+
+    def _is_valid(self, m: _Measure) -> bool:
+        cfg = self._cfg
+        return (
+            m.std >= cfg.covered_max_std
+            and m.sharpness >= cfg.min_baseline_sharpness
+            and m.edge_density >= cfg.min_reference_edge_density
+        )
 
     def _prepare(self, frame: np.ndarray) -> np.ndarray:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame

@@ -71,6 +71,82 @@ def test_tracker_waits() -> None:
     print("OK: largo, espera más larga, promedio y atendidos (salida por zona y por fin de evento)")
 
 
+def test_tracker_seed_and_count_reconcile() -> None:
+    # Sembrado desde Frigate: quien ya esperaba se cuenta con su inicio real, sin pisar eventos vivos.
+    t = QueueTracker({ZONE})
+    t.on_event(ev("new", "live", [ZONE], 950))
+    assert t.seed(ZONE, {"old": 400.0, "live": 100.0}) == 1, "'live' ya llegó por MQTT: no se pisa"
+    s = t.snapshot(ZONE, 1000)
+    assert (s.length, s.oldest_wait_seconds) == (2, 600), s
+    t.on_event(ev("end", "old", [], 1000))  # al terminar su evento se contabiliza como atendido
+    assert t.snapshot(ZONE, 1000).served_recent == 1
+    assert t.seed("otra", {"x": 1.0}) == 0
+
+    # Frigate no respondió: el conteo (N>0) rellena con inicio = ahora; nunca inventa espera previa.
+    t = QueueTracker({ZONE})
+    t.on_zone_count(ZONE, 2, now=1000)
+    s = t.snapshot(ZONE, 1030)
+    assert (s.length, s.oldest_wait_seconds) == (2, 30), s
+    t.on_zone_count(ZONE, 2, now=1040)  # solo el primer conteo concilia
+    assert t.snapshot(ZONE, 1040).length == 2
+    t.on_zone_count(ZONE, 1, now=1050)  # una sintética se suelta si el conteo baja
+    assert t.snapshot(ZONE, 1050).length == 1
+    t.on_zone_count(ZONE, 0, now=1060)
+    assert t.snapshot(ZONE, 1060).length == 0
+
+    # La API listó de más (objetos que ya salieron de la zona): se recorta al conteo, quitando las más viejas.
+    t = QueueTracker({ZONE})
+    t.seed(ZONE, {"a": 100.0, "b": 500.0, "c": 900.0})
+    t.on_zone_count(ZONE, 1, now=1000)
+    s = t.snapshot(ZONE, 1000)
+    assert (s.length, s.oldest_wait_seconds) == (1, 100), s
+
+    # Sembrado coincidente con el conteo: no se añade nada; un conteo mayor después no inventa gente.
+    t = QueueTracker({ZONE})
+    t.seed(ZONE, {"a": 900.0})
+    t.on_zone_count(ZONE, 1, now=1000)
+    t.on_zone_count(ZONE, 5, now=1010)
+    assert t.snapshot(ZONE, 1010).length == 1
+    print("OK: siembra desde Frigate, relleno por conteo, recorte y conciliación única")
+
+
+class _SeedMonitor(QueueMonitor):
+    def __init__(self, events=None, error=None, **kw):
+        super().__init__(Settings(queue_zones=f"{ZONE}:3:10", **kw), clock=lambda: 1000.0)
+        self._events, self._error = events or [], error
+
+    def _fetch_in_progress(self, zone):
+        if self._error:
+            raise self._error
+        return self._events
+
+
+def test_monitor_seeds_from_frigate_and_fails_safe() -> None:
+    fresh_db()
+    good = {"id": "e1", "label": "person", "zones": [ZONE], "start_time": 700.0, "end_time": None}
+    junk = [
+        {"id": "e2", "label": "car", "zones": [ZONE], "start_time": 100.0, "end_time": None},
+        {"id": "e3", "label": "person", "zones": ["otra"], "start_time": 100.0, "end_time": None},
+        {"id": "e4", "label": "person", "zones": [ZONE], "start_time": 100.0, "end_time": 900.0},
+        {"id": "e5", "label": "person", "zones": [ZONE]},
+        {"id": "e6", "label": "person", "zones": [ZONE], "start_time": 2000.0, "end_time": None},  # futuro: se acota a now
+    ]
+    m = _SeedMonitor(events=[good] + junk)
+    assert m.seed_from_frigate() is True
+    snap = m._tracker.snapshot(ZONE, 1000.0)
+    assert (snap.length, snap.oldest_wait_seconds) == (2, 300), snap
+
+    m = _SeedMonitor(error=OSError("frigate caído"))
+    assert m.seed_from_frigate() is False, "si Frigate no responde no revienta"
+    assert m._tracker.snapshot(ZONE, 1000.0).length == 0
+    m.handle_message(f"frigate/{ZONE}/person", b"2")  # el conteo MQTT cubre el hueco (reloj fijo = 1000)
+    assert m._tracker.snapshot(ZONE, 1020.0).length == 2
+
+    real = QueueMonitor(Settings(queue_zones=f"{ZONE}:3:10", frigate_api_url="http://127.0.0.1:9/api"))
+    assert real.seed_from_frigate() is False, "conexión rechazada de verdad"
+    print("OK: el monitor siembra solo personas en curso de la zona, acota el futuro y falla en seguro")
+
+
 def test_tracker_ignores_what_is_not_a_queue() -> None:
     t = QueueTracker({ZONE})
     t.on_event(ev("new", "car1", [ZONE], 100, label="car"))  # otra clase
@@ -270,6 +346,8 @@ def test_capacity_topic_modes() -> None:
 
 if __name__ == "__main__":
     test_tracker_waits()
+    test_tracker_seed_and_count_reconcile()
+    test_monitor_seeds_from_frigate_and_fails_safe()
     test_tracker_ignores_what_is_not_a_queue()
     test_tracker_reentry_offset_reset_window_and_cap()
     test_length_alert_sustain_cooldown_and_reset()
