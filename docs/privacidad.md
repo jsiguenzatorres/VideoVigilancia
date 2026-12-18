@@ -97,3 +97,17 @@ Si falta alguna, `GET /api/doctor` lo reporta como falla.
 - Si 30 días es plazo razonable para placas, rostros y audio en el país y el sector del cliente. Son valores técnicos de partida.
 - Si la casilla «revisado con asesor legal» debe ser requisito duro o solo recordatorio (hoy es requisito).
 - Base legal aplicable al tratamiento biométrico en El Salvador: requiere asesoría legal; el sistema no la da.
+
+## 6. Fotos y clips en Telegram
+
+Con `TELEGRAM_SEND_SNAPSHOT=true` (valor por defecto) cada alerta de Telegram lleva la foto del momento, y con `TELEGRAM_CLIP_BUTTON=true` un botón «Ver clip 5 s» que entrega, a quien lo pulsa, el tramo de 2 s antes a 3 s después de la alarma.
+
+**Esto saca imágenes de personas del local hacia los servidores de Telegram**, que quedan fuera del control del cliente y de esta instalación. Es una decisión de cada cliente (conviene dejarla firmada con las demás de la sección 5):
+
+- Para no enviar fotos: `TELEGRAM_SEND_SNAPSHOT=false`. Para quitar el botón de clips: `TELEGRAM_CLIP_BUTTON=false`. Reinicia `alert-orchestrator` después.
+- El clip solo se entrega a los chats autorizados (`TELEGRAM_DEFAULT_CHAT_ID` y `TELEGRAM_ALLOWED_CHAT_IDS`). Cualquier otro chat se ignora y queda un aviso en el registro del servicio.
+- Hay un tope de clips (uno por alerta cada 30 s, 6 por minuto) y los clips no se guardan en el servidor: se cortan de las grabaciones de Frigate, que siguen su propia retención.
+- Pendiente: la petición de un clip todavía no queda en la bitácora de auditoría (el orquestador no tiene una vía sencilla para escribir en ella); solo queda en el registro del servicio.
+
+**Frigate debe tener grabado ese momento.** Con la retención por defecto (`mode: motion`) solo se conservan los segmentos con movimiento u objetos detectados: una cámara tapada o una escena quieta puede no tener clip, y el chat recibe el motivo. Si el clip importa en una cámara, activa grabación continua en `record.continuous.days` (cuesta disco).
+

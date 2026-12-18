@@ -5,6 +5,7 @@ from vigilancia_common.logging_setup import setup_logging
 from .config import Settings
 from .db import get_session, init_engine
 from .mqtt_client import build_mqtt_client
+from .telegram_clips import ClipBot
 from .rules.catalog import sync_catalog
 from .rules.engine import RuleEngine
 
@@ -35,6 +36,8 @@ def main() -> None:
     engine = RuleEngine(settings.rules_path)
     _sync_catalog(engine)
     client = build_mqtt_client(settings, engine)
+    if settings.telegram_clip_button and settings.telegram_bot_token and settings.telegram_default_chat_id:
+        ClipBot(settings, client.handler.media).start()
 
     try:
         client.loop_forever()

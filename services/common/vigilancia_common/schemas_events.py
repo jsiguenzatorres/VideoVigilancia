@@ -188,4 +188,13 @@ class UnifiedAlert(BaseModel):
     description: str
     clip_url: str | None = None
     snapshot_url: str | None = None
-    timestamp: datetime
+    timestamp: datetime  # cuándo se despachó la alerta (NO sirve para cortar un clip: ver event_time)
+    # Instante en que ocurrió lo que desencadenó la alerta, en UTC. Por fuente: evento de Frigate = su
+    # start_time; detectores (cámara tapada, pelea, objeto abandonado...) = el fotograma que confirmó la
+    # condición (frame_ts); aforo/cola = el momento en que el monitor la declaró; sistema = el despacho.
+    event_time: datetime | None = None
+    # Nombre visible de la cámara con su ubicación ("Bodega — nave 2"); None si solo hay nombre técnico.
+    camera_label: str | None = None
+    frigate_event_id: str | None = None
+    snapshot_path: str | None = None  # captura que dejó un detector propio, si la hay
+    clip_available: bool = False  # True si la cámara existe en Frigate y se puede pedir el clip

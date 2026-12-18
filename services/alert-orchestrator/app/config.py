@@ -16,6 +16,19 @@ class Settings(BaseSettings):
     telegram_bot_token: str | None = None
     telegram_default_chat_id: str | None = None
 
+    # Foto y clip en Telegram. Sacan imágenes de personas del local hacia los servidores de Telegram:
+    # decisión de cada cliente (ver docs/privacidad-retencion.md).
+    telegram_send_snapshot: bool = True
+    telegram_clip_button: bool = True
+    # Chats además del por defecto que pueden pedir clips (ids separados por coma). Cualquier otro se ignora.
+    telegram_allowed_chat_ids: str = ""
+    clip_seconds_before: float = 2.0
+    clip_seconds_after: float = 3.0
+    clip_cooldown_seconds: int = 30  # un mismo clip no se reenvía antes de esto
+    clip_max_per_minute: int = 6  # tope global de clips por minuto
+    frigate_url: str = "http://frigate:5000"
+    frigate_media_dir: str = "/media/frigate"
+
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = None

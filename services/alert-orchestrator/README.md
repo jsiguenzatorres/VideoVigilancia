@@ -67,3 +67,10 @@ Self-test (sin MQTT ni Postgres; requiere las dependencias del servicio): desde 
 mosquitto_sub -h localhost -p 1883 -t "vigilancia/#" -v
 docker compose exec postgres psql -U vigilancia -d vigilancia -c "select * from alerts order by created_at desc limit 5;"
 ```
+
+## Telegram: cámara, foto y clip
+
+Cada alerta dice la cámara con su nombre visible y ubicación (tabla `cameras`), y la hora **del evento** con segundos en hora local del sitio (`UnifiedAlert.event_time`: `start_time` del evento de Frigate; `frame_ts` de los detectores; el momento en que el monitor declara la alerta en aforo/cola). Lleva una foto (captura del detector, snapshot del evento de Frigate, fotograma de la grabación o fotograma en vivo; si nada está disponible sale solo el texto) y un botón «Ver clip 5 s» que atiende `app/telegram_clips.py` por long polling de `getUpdates` (sin webhook). Detalles de privacidad y variables en `docs/privacidad.md` §6 y `.env.example`.
+
+Notas: `scripts/configurar_telegram.py` también usa `getUpdates`; con el orquestador corriendo, Telegram responde 409 a uno de los dos: ejecútalo con el orquestador detenido. Self-test: `PYTHONPATH=../common:. python -m app.selftest_telegram_media` (en un contenedor Python 3.12).
+
