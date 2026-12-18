@@ -96,6 +96,7 @@ services:
     env_file: .env
     volumes:
       - ./services/alert-orchestrator/app/rules/rules.yml:/app/rules/rules.yml:ro
+      - frigate_media:/media/frigate:ro  # capturas que dejan los detectores (foto de la alerta)
     depends_on:
       postgres:
         condition: service_healthy

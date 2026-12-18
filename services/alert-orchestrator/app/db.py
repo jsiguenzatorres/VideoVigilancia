@@ -23,6 +23,7 @@ class Camera(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     frigate_name: Mapped[str] = mapped_column(String(50), unique=True)
     display_name: Mapped[str] = mapped_column(String(100))
+    location: Mapped[str | None] = mapped_column(String(150))
 
 
 class Event(Base):

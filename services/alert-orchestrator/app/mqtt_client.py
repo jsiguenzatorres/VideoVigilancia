@@ -38,7 +38,8 @@ from vigilancia_common import (
 )
 
 from .config import Settings
-from .db import Alert, Event, NotificationLog, get_or_create_camera_id, get_session
+from .db import Alert, Camera, Event, NotificationLog, get_or_create_camera_id, get_session
+from .media import FrigateMedia
 from .notifiers import build_notifiers
 from .rules.catalog import SiteState
 from .rules.engine import Rule, RuleEngine
@@ -285,11 +286,34 @@ def parse_manual_panic(payload: dict) -> UnifiedEvent:
     )
 
 
+def build_media_fields(event: UnifiedEvent, camera, is_frigate_camera: bool) -> dict:
+    """Campos de UnifiedAlert sobre cámara, instante y medios. `camera` es la fila de `cameras` (o None).
+    El instante del evento es `started_at` de cada fuente (ver UnifiedAlert.event_time). Las zonas de aforo/cola
+    llegan con el nombre de la zona en vez de una cámara: no tienen grabación propia, no ofrecen clip."""
+    label = None
+    if camera is not None:
+        nombre = (camera.display_name or "").strip()
+        lugar = (camera.location or "").strip()
+        if nombre and nombre != camera.frigate_name:
+            label = f"{nombre} — {lugar}" if lugar else nombre
+        elif lugar:
+            label = f"{camera.frigate_name} — {lugar}"
+    snapshot_path = event.payload.get("snapshot_path") if isinstance(event.payload, dict) else None
+    return {
+        "event_time": event.started_at,
+        "camera_label": label,
+        "frigate_event_id": event.frigate_event_id,
+        "snapshot_path": snapshot_path if isinstance(snapshot_path, str) else None,
+        "clip_available": bool(is_frigate_camera),
+    }
+
+
 class OrchestratorHandler:
     def __init__(self, settings: Settings, engine: RuleEngine):
         self._settings = settings
         self._engine = engine
-        self._notifiers = build_notifiers(settings)
+        self.media = FrigateMedia(settings.frigate_url, settings.frigate_media_dir)
+        self._notifiers = build_notifiers(settings, self.media)
         self._site_state = SiteState()
         self._mqtt: mqtt.Client | None = None
 
@@ -371,11 +395,19 @@ class OrchestratorHandler:
             if rule is None:
                 return
 
-            self._dispatch(session, event, rule, camera_id)
+            self._dispatch(session, event, rule, camera_id, snapshot.hours.tz if snapshot.hours else None)
         finally:
             session.close()
 
-    def _dispatch(self, session, event: UnifiedEvent, rule: Rule, camera_id: int | None) -> None:
+    def _media_fields(self, session, event: UnifiedEvent, camera_id: int | None) -> dict:
+        """Nombre visible de la cámara, instante del evento y datos para la foto/clip."""
+        return build_media_fields(
+            event,
+            camera=session.get(Camera, camera_id) if camera_id else None,
+            is_frigate_camera=self.media.is_frigate_camera(event.camera) and event.source != EventSource.OCCUPANCY_MONITOR,
+        )
+
+    def _dispatch(self, session, event: UnifiedEvent, rule: Rule, camera_id: int | None, site_tz=None) -> None:
         db_event = Event(
             source=event.source.value,
             camera_id=camera_id,
@@ -411,7 +443,11 @@ class OrchestratorHandler:
             threat_level=event.threat_level,
             description=rule.description,
             timestamp=datetime.now(timezone.utc),
+            **self._media_fields(session, event, camera_id),
         )
+        telegram = self._notifiers.get("telegram")
+        if telegram is not None:
+            telegram.site_tz = site_tz  # hora local del sitio en el mensaje
 
         channels_notified: list[str] = []
         for channel in self._settings.channels_for(rule.severity):
@@ -455,6 +491,7 @@ def build_mqtt_client(settings: Settings, engine: RuleEngine) -> mqtt.Client:
     handler = OrchestratorHandler(settings, engine)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"alert-orchestrator-{uuid.uuid4().hex[:8]}")
     handler.attach(client)
+    client.handler = handler  # type: ignore[attr-defined]  # main.py lo usa para compartir el acceso a Frigate
 
     if settings.mqtt_username:
         client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
