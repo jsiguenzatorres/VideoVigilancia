@@ -5,9 +5,9 @@ necesita leer/escribir de las tablas definidas en postgres/init/001_schema.sql
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, create_engine, select
+from sqlalchemy import JSON, BigInteger, Boolean, Integer, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, create_engine, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from vigilancia_common.db_types import PgEnumText
@@ -53,6 +53,22 @@ class Alert(Base):
     severity: Mapped[str] = mapped_column(PgEnumText("event_severity", 20))
     status: Mapped[str] = mapped_column(PgEnumText("alert_status", 20), default="pending")
     channels_notified: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class ClipRequest(Base):
+    """Quién pidió un clip de video por Telegram (postgres/init/015_clip_requests.sql). Solo inserción."""
+
+    __tablename__ = "clip_requests"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    alert_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    camera: Mapped[str | None] = mapped_column(String(50))
+    chat_id: Mapped[str] = mapped_column(String(30))
+    telegram_user_id: Mapped[str | None] = mapped_column(String(30))
+    telegram_username: Mapped[str | None] = mapped_column(String(100))
+    outcome: Mapped[str] = mapped_column(String(30))
+    detail: Mapped[str | None] = mapped_column(Text)
 
 
 class NotificationLog(Base):
