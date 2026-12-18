@@ -39,6 +39,7 @@ class CameraOut(BaseModel):
     audio_risk_enabled: bool
     enabled: bool
     monitor_after_hours: bool
+    is_zone: bool = False
 
 
 class CameraCreate(BaseModel):

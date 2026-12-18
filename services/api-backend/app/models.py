@@ -50,6 +50,7 @@ class Camera(Base):
     audio_risk_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     monitor_after_hours: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_zone: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Event(Base):

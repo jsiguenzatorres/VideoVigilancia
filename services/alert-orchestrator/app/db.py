@@ -24,6 +24,7 @@ class Camera(Base):
     frigate_name: Mapped[str] = mapped_column(String(50), unique=True)
     display_name: Mapped[str] = mapped_column(String(100))
     location: Mapped[str | None] = mapped_column(String(150))
+    is_zone: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Event(Base):
@@ -132,7 +133,7 @@ class SiteProfile(Base):
     business_type: Mapped[str | None] = mapped_column(String(40))
 
 
-def get_or_create_camera_id(session: Session, frigate_name: str | None) -> int | None:
+def get_or_create_camera_id(session: Session, frigate_name: str | None, is_zone: bool = False) -> int | None:
     """Resuelve el id de `cameras` a partir del nombre usado en Frigate,
     creando la fila si es la primera vez que se ve esa cámara (hoy no hay
     ninguna sincronización automática entre frigate/config/*.yml y esta
@@ -144,7 +145,7 @@ def get_or_create_camera_id(session: Session, frigate_name: str | None) -> int |
 
     camera = session.scalar(select(Camera).where(Camera.frigate_name == frigate_name))
     if camera is None:
-        camera = Camera(frigate_name=frigate_name, display_name=frigate_name)
+        camera = Camera(frigate_name=frigate_name, display_name=frigate_name, is_zone=is_zone)
         session.add(camera)
         session.flush()
     return camera.id
