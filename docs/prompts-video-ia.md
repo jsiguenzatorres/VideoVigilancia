@@ -36,7 +36,12 @@ Sirve para comprobar que el **circuito completo** funciona (Frigate detecta → 
 - **Mira cuándo aparece la acción.** La fila de `caja_fila` solo estaba completa desde el segundo ~24 de 30 (unos 7 s por vuelta), menos de los 10 s que pide `QUEUE_LENGTH_SUSTAIN_SECONDS`. Pide en el prompt que **la acción ocurra desde el inicio** ("the five people are already standing in line when the clip starts").
 - **Si el clip ya salió así**, se alarga sin IA: repetir hacia delante y hacia atrás los últimos 3 s (cuando la gente ya está quieta) con ffmpeg. Con eso `queue_too_long` saltó a los pocos segundos de aparecer la fila.
 - **Frigate cuenta la zona solo tras `loitering_time`** (5 s quieto). Una persona que camina no cuenta como "en la zona".
-- Resultado de la primera corrida: `presence_after_hours` (bodega y caja) y `queue_too_long` llegaron a Telegram.
+- Resultado de la primera corrida (2026-12-18): llegaron a Telegram `presence_after_hours`, `queue_too_long`, `wait_too_long`, `camera_covered`, `camera_defocused` y `camera_moved`.
+- **`QUEUE_ZONES` = `zona:max_largo:max_espera_en_MINUTOS`.** Para `wait_too_long` a 30 s va `fila_caja:3:0.5`; con `0` esa regla no salta.
+- **El clip de espera debe tener a la persona quieta y sola** (aquí: un operario en el mostrador) durante más que la espera máxima; se alargó con el mismo ida y vuelta.
+- **Alertas de cámara:** se fabrican con ffmpeg sobre una escena **realmente vacía** (en `bodega_vacia` pasa un operario los primeros ~8 s; se usó solo el tramo 10–20 s). Secuencia usada, de 310 s: normal 40 s, tapada 35 s (gris uniforme), normal 40 s, desenfoque `gblur=30` 45 s, normal 40 s, encuadre `crop` al 55 % y ampliado 70 s, normal 40 s.
+- **Reinicia el detector de cámara cuando el clip esté en un tramo normal.** Si arranca mientras la cámara está tapada, toma una pantalla negra como referencia y no detecta el movimiento hasta refrescarla (10 min). Pasó en la primera vuelta.
+- Si se reinicia `occupancy-monitor` con alguien ya esperando en la zona, pierde esa entrada (Frigate no repite el aviso de un objeto quieto) y la espera no se cuenta hasta la siguiente persona.
 
 ## Lo que fabrica Claude (sin IA)
 
