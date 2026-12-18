@@ -16,7 +16,7 @@ import httpx
 from sqlalchemy import select
 
 from .config import Settings
-from .db import Alert, Camera, Event, get_session
+from .db import Alert, Camera, ClipRequest, Event, get_session
 from .media import FrigateMedia
 from .notifiers.telegram import CLIP_CALLBACK_PREFIX
 
@@ -108,6 +108,26 @@ class ClipBot:
             return None
         return row.frigate_name, row.started_at.timestamp()
 
+    def _audit(self, cb: dict, alert_id: uuid.UUID, camera: str | None, outcome: str, detail: str | None = None) -> None:
+        """Deja constancia del pedido (quién, cuándo, qué alerta, qué resultado). Si no se puede escribir, se avisa
+        con un error en el log pero no se corta la atención: el clip lo pidió un chat ya autorizado."""
+        chat_id = (cb.get("message") or {}).get("chat", {}).get("id")
+        sender = cb.get("from") or {}
+        try:
+            session = get_session()
+            try:
+                session.add(ClipRequest(
+                    alert_id=alert_id, camera=camera, chat_id=str(chat_id),
+                    telegram_user_id=str(sender["id"]) if sender.get("id") is not None else None,
+                    telegram_username=(sender.get("username") or sender.get("first_name") or None),
+                    outcome=outcome, detail=(detail or None),
+                ))
+                session.commit()
+            finally:
+                session.close()
+        except Exception:  # noqa: BLE001
+            logger.exception("No se pudo registrar el pedido de clip (¿aplicaste postgres/init/015_clip_requests.sql?)")
+
     def handle_callback(self, cb: dict) -> None:
         cb_id = cb.get("id", "")
         chat_id = (cb.get("message") or {}).get("chat", {}).get("id")
@@ -118,14 +138,17 @@ class ClipBot:
             # Ni se responde con detalles: solo se registra quién intentó (id de chat y de usuario).
             logger.warning("Clip pedido desde un chat NO autorizado (chat=%s, usuario=%s); ignorado",
                            chat_id, (cb.get("from") or {}).get("id"))
+            self._audit(cb, alert_id, None, "chat_no_autorizado")
             return
         motivo = self._limiter.allow(str(alert_id))
         if motivo:
             self._answer(cb_id, motivo)
+            self._audit(cb, alert_id, None, "limitado", motivo)
             return
         found = self._lookup(alert_id)
         if found is None:
             self._answer(cb_id, "No encuentro esa alerta o no tiene cámara con grabación.")
+            self._audit(cb, alert_id, None, "alerta_no_encontrada")
             return
         camera, event_ts = found
         self._answer(cb_id, "Preparando el clip…")
@@ -133,15 +156,20 @@ class ClipBot:
         video, motivo = self._media.clip(camera, event_ts, self._before, self._after)
         if video is None:
             self._say(chat_id, f"No pude sacar el clip: {motivo}.")
+            self._audit(cb, alert_id, camera, "sin_clip", motivo)
             return
         if len(video) > MAX_CLIP_BYTES:
             self._say(chat_id, "El clip pesa más de lo que admite Telegram (50 MB).")
+            self._audit(cb, alert_id, camera, "demasiado_grande", f"{len(video)} bytes")
             return
         sent = self._call("sendVideo", 60, data={"chat_id": chat_id, "supports_streaming": "true",
                           "caption": f"🎬 {camera}: {self._before:g} s antes y {self._after:g} s después"},
                           files={"video": ("clip.mp4", video, "video/mp4")})
         if sent is None:
             self._say(chat_id, "No pude enviar el clip por Telegram.")
+            self._audit(cb, alert_id, camera, "envio_fallido")
+        else:
+            self._audit(cb, alert_id, camera, "enviado", f"{len(video)} bytes")
 
     def process_updates(self, updates: list[dict]) -> None:
         for upd in updates:

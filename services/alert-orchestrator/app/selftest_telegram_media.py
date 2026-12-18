@@ -241,6 +241,17 @@ def test_bot() -> None:
     assert rl.allow("c") is None
     ok("límite: cooldown por alerta y tope por minuto")
 
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from . import db as dbmod
+    engine = create_engine("sqlite://")
+    dbmod.ClipRequest.__table__.create(engine)
+    dbmod.SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def registro():
+        with dbmod.SessionLocal() as s:
+            return [(r.outcome, r.chat_id, r.telegram_user_id, r.camera) for r in s.scalars(select(dbmod.ClipRequest).order_by(dbmod.ClipRequest.id))]
+
     bot = ClipBot(settings(telegram_allowed_chat_ids="7, 8"), FrigateMedia("http://frigate:5000"))
     assert bot.allowed == {"7", "8", "42"}
     bot._lookup = lambda alert_id: ("bodega", 990.0)  # type: ignore[method-assign]
@@ -256,6 +267,8 @@ def test_bot() -> None:
         assert red.llamadas == [], "no debe responder ni pedir nada a un chat desconocido"
     assert any("NO autorizado" in l for l in capt.lineas)
     ok("chat no autorizado: se ignora y se registra")
+    assert registro() == [("chat_no_autorizado", "666", "99", None)], registro()
+    ok("auditoría: el intento desde un chat no autorizado queda guardado (chat y usuario)")
 
     bot._media.clip = lambda *a, **k: (MP4, None)  # type: ignore[method-assign]
     with Red() as red:
@@ -263,11 +276,14 @@ def test_bot() -> None:
         assert red.metodos() == ["answerCallbackQuery", "sendVideo"], red.metodos()
         assert [k for m, u, k in red.llamadas if u.endswith("sendVideo")][0]["data"]["chat_id"] == 42
     ok("chat autorizado: responde, corta y envía el video")
+    assert registro()[-1] == ("enviado", "42", "99", "bodega"), registro()
+    ok("auditoría: el clip enviado queda con chat, usuario y cámara")
 
     with Red() as red:
         bot.handle_callback(cb(42))  # mismo clip otra vez, dentro del cooldown
         assert red.metodos() == ["answerCallbackQuery"] and "espera" in red.llamadas[0][2]["json"]["text"]
     ok("segundo clic inmediato: se limita")
+    assert registro()[-1][0] == "limitado" and len(registro()) == 3, registro()
 
     bot._media.clip = lambda *a, **k: (None, "Frigate no tiene grabación")  # type: ignore[method-assign]
     with Red() as red:
@@ -275,6 +291,14 @@ def test_bot() -> None:
         assert red.metodos() == ["answerCallbackQuery", "sendMessage"]
         assert "No pude sacar el clip: Frigate no tiene grabación" in red.llamadas[1][2]["json"]["text"]
     ok("sin grabación: el chat recibe el motivo")
+    assert registro()[-1][0] == "sin_clip", registro()
+    dbmod.SessionLocal = None  # sin base: registrar falla pero la atención sigue (no revienta)
+    with Red() as red:
+        bot._media.clip = lambda *a, **k: (MP4, None)  # type: ignore[method-assign]
+        bot.handle_callback(cb(42, uuid.uuid4()))
+        assert red.metodos() == ["answerCallbackQuery", "sendVideo"]
+    ok("si la base falla, el clip se entrega igual y el error queda en el log")
+    dbmod.SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
     with Red() as red:
         red.post_resp = lambda url, **kw: Resp(500, b"x")
