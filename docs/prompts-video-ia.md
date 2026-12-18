@@ -4,6 +4,8 @@ Sirve para comprobar que el **circuito completo** funciona (Frigate detecta → 
 
 ## Cómo trabajar
 
+> **Un chat nuevo de Gemini por cada clip.** En la primera prueba se generaron los 4 clips en el mismo chat y todos salieron en la misma bodega, incluso los de "store checkout counter": el generador arrastra la escena anterior. Con un chat nuevo por escena, el prompt se respeta. Si quieres **continuidad a propósito** (misma bodega para las alertas de cámara), usa el mismo chat solo para esas.
+
 1. Genera cada escena en Gemini (Veo), **16:9, 8 s**, pegando el *prefijo común* y luego la línea de la escena. Genera **2 o 3 variantes** y quédate con la mejor.
 2. Revisa cada clip antes de guardarlo: **cámara quieta** (sin zoom, sin cortes), personas **enteras** y de al menos ~40 px de alto, sin texto ni marcas de agua. Si la cámara se mueve, descártalo.
 3. Guárdalos con el nombre de la escena en `pruebas/videos/escenas/` (la carpeta no va al repo). Claude pone el que toque en `pruebas/videos/originales/<cámara>.mp4`, lo convierte y lo repite en bucle: Frigate ya reproduce cada clip en bucle infinito, así que 8 s alcanzan **si la escena es casi estática** (gente parada, en fila o en el suelo).
@@ -27,6 +29,14 @@ Sirve para comprobar que el **circuito completo** funciona (Frigate detecta → 
 | 7 | `entrada_suelo` | entrada | A person lying motionless on the floor of a lobby, seen from above at an angle, nobody else moves. | `person_down` (media) | Necesita ≥ 20 s en el suelo (bucle). |
 | 8 | `bodega_vacia` + edición | bodega | *(sin prompt: Claude edita la escena 2 con ffmpeg)* | `camera_covered`, `camera_defocused`, `camera_moved` | Ver abajo. |
 | 9 | `estacionamiento` | estacionamiento | A small parking lot seen from above, two cars drive in and park, one leaves. | Ninguna: comprueba que detecta `car` | Opcional. |
+
+## Lecciones de la primera prueba (2026-12-18)
+
+- **Los clips pueden durar más de 8 s** (salieron de 10, 20, 30 y 40 s en 1280×720). Mejor: sirven para reglas que piden sostener varios segundos.
+- **Mira cuándo aparece la acción.** La fila de `caja_fila` solo estaba completa desde el segundo ~24 de 30 (unos 7 s por vuelta), menos de los 10 s que pide `QUEUE_LENGTH_SUSTAIN_SECONDS`. Pide en el prompt que **la acción ocurra desde el inicio** ("the five people are already standing in line when the clip starts").
+- **Si el clip ya salió así**, se alarga sin IA: repetir hacia delante y hacia atrás los últimos 3 s (cuando la gente ya está quieta) con ffmpeg. Con eso `queue_too_long` saltó a los pocos segundos de aparecer la fila.
+- **Frigate cuenta la zona solo tras `loitering_time`** (5 s quieto). Una persona que camina no cuenta como "en la zona".
+- Resultado de la primera corrida: `presence_after_hours` (bodega y caja) y `queue_too_long` llegaron a Telegram.
 
 ## Lo que fabrica Claude (sin IA)
 
